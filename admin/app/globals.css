@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-cream: var(--c-cream);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface2);
+  --color-line: var(--c-line);
+  --color-green: var(--c-green);
+  --color-green-hover: var(--c-green-hover);
+  --color-green-deep: var(--c-green-deep);
+  --color-gold: var(--c-gold);
+  --color-muted: var(--c-muted);
+  --color-logo-red: var(--c-red);
+  --font-serif: var(--font-cormorant), Georgia, serif;
+  --font-sans: var(--font-jost), system-ui, sans-serif;
+}
+
+html { background: var(--c-cream); scrollbar-width: thin; scrollbar-color: var(--c-gold) transparent; }
+body { background: var(--c-cream); color: var(--c-green); font-family: var(--font-sans); }
+h1, h2, h3 { font-family: var(--font-serif); font-weight: 400; }
+::-webkit-scrollbar { width: 3px; height: 3px; }
+::-webkit-scrollbar-thumb { background: var(--c-gold); border-radius: 9999px; }
+
+@layer components {
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: .75rem; padding: .6rem 1.1rem; font-size: 13px; font-weight: 500; letter-spacing: .01em; border: 1px solid var(--c-green); transition: background-color .4s, color .4s, border-color .4s; cursor: pointer; }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .btn-primary { background: var(--c-green); color: #fff; }
+  .btn-primary:hover { background: var(--c-gold); border-color: var(--c-gold); }
+  .btn-secondary { background: #fff; color: var(--c-green); }
+  .btn-secondary:hover { background: var(--c-green); color: #fff; }
+  .btn-danger { background: #fff; color: var(--c-red); border-color: var(--c-red); }
+  .btn-danger:hover { background: var(--c-red); color: #fff; }
+  .btn-sm { padding: .35rem .8rem; font-size: 12px; }
+  .input { width: 100%; border-radius: .75rem; border: 1px solid var(--c-line); background: #fff; padding: .65rem .9rem; font-size: .875rem; outline: none; transition: border-color .4s; }
+  .input:focus { border-color: var(--c-gold); }
+  .label { display: block; margin-bottom: .35rem; font-size: 12px; font-weight: 500; color: var(--c-green); }
+  .card { border-radius: 1rem; border: 1px solid var(--c-line); background: #fff; box-shadow: 0 1px 2px rgb(20 41 29 / .04); }
+  .th { padding: .75rem 1rem; text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--c-muted); background: var(--c-surface); }
+  .td { padding: .75rem 1rem; font-size: .875rem; }
+  tbody tr:hover { background: color-mix(in srgb, var(--c-surface) 70%, #fff); }
+}
