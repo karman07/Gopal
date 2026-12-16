@@ -9,7 +9,7 @@ export const POLICY_TITLES: Record<string, string> = {
 };
 
 export const POLICY_DEFAULTS: Record<string, string> = {
-  privacy: "We collect only the details needed to process your order: your mobile number, name, email and delivery address. We do not sell your data. Payment is handled by Razorpay, and we never see or store your card details. You can ask us to delete your account data at any time by contacting us.",
+  privacy: "We collect only the details needed to process your order: your mobile number, name, email and delivery address. We do not sell your data. Payment is handled by Cashfree, and we never see or store your card details. You can ask us to delete your account data at any time by contacting us.",
   terms: "By using this website you agree to these terms. Product information is provided for general knowledge and is not medical advice. Prices are in Indian Rupees and inclusive of all taxes. We may update products, prices and these terms from time to time.",
   refund: "If your order arrives damaged or incorrect, contact us within 48 hours of delivery with photos and we will arrange a replacement or refund. Refunds are returned to the original payment method. Opened consumable products cannot be returned unless damaged or incorrect.",
   cancellation: "You can cancel an order from My Orders until it has been shipped. Once cancelled, any payment is refunded to the original payment method. Orders that have already shipped cannot be cancelled.",

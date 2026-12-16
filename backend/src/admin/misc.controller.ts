@@ -30,6 +30,7 @@ export class AdminMiscController {
     @InjectModel('Review') private readonly reviews: Model<any>,
     @InjectModel('AuditLog') private readonly audit: Model<any>,
     @InjectModel('Subscriber') private readonly subscribers: Model<any>,
+    @InjectModel('ContactMessage') private readonly messages: Model<any>,
     private readonly settings: SettingsService,
   ) {}
 
@@ -130,6 +131,19 @@ export class AdminMiscController {
   @Get('subscribers')
   subs() {
     return this.subscribers.find({}).sort({ createdAt: -1 }).limit(1000).lean();
+  }
+
+  // ---- Contact messages ----
+  @Perm('customers')
+  @Get('messages')
+  listMessages(@Query('status') status?: string) {
+    return this.messages.find(status ? { status } : {}).sort({ createdAt: -1 }).limit(200).lean();
+  }
+
+  @Perm('customers')
+  @Patch('messages/:id')
+  async updateMessage(@Param('id') id: string, @Body({ schema: z.object({ status: z.enum(['new', 'replied', 'archived']).optional(), note: z.string().max(1000).optional() }) }) body: { status?: string; note?: string }) {
+    return this.messages.findByIdAndUpdate(id, { $set: body }, { returnDocument: 'after' }).lean();
   }
 
   // ---- Reviews ----

@@ -1,4 +1,6 @@
 "use client";
+import { track } from "@/lib/track";
+import SmartImg from "@/components/ui/SmartImg";
 
 import { useEffect, useRef, useState } from "react";
 import Logo from "@/components/Logo";
@@ -69,6 +71,7 @@ export default function AuthModal() {
         ? await api<{ token: string; user: User }>("/auth/firebase", { body: { idToken: await confirmFirebaseOtp(code) } })
         : await api<{ token: string; user: User }>("/auth/otp/verify", { body: { phone, code } });
       dispatch(signedIn(r));
+      track({ type: "event", name: r.user.isNew ? "sign_up" : "sign_in" });
       if (r.user.isNew) setWelcome({ token: r.token });
       api<{ _id: string }[]>("/me/wishlist", { token: r.token }).then((w) => dispatch(setWishlist(w.map((p) => p._id)))).catch(() => undefined);
       setStep("phone"); setCode("");
@@ -141,7 +144,7 @@ export default function AuthModal() {
             <form onSubmit={saveWelcome} className="space-y-5">
               <div className="flex items-center gap-4">
                 {preview
-                  ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={preview} alt="Your photo" className="size-20 shrink-0 rounded-full border border-line object-cover" />
+                  ? /* eslint-disable-next-line @next/next/no-img-element */ <SmartImg src={preview} alt="Your photo" className="size-20 shrink-0 rounded-full border border-line object-cover" />
                   : <span className="grid size-20 shrink-0 place-items-center rounded-full border border-dashed border-line bg-white font-serif text-3xl text-muted">{name.trim()[0]?.toUpperCase() || "+"}</span>}
                 <div>
                   <input id="au-photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" onChange={(e) => pickPhoto(e.target.files?.[0])} />

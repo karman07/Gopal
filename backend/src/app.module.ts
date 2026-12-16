@@ -9,6 +9,7 @@ import { AppService } from './app.service.js';
 import { AuthController } from './auth/auth.controller.js';
 import { CommonModule } from './common/common.module.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { AnalyticsController } from './analytics/analytics.controller.js';
 import { AppointmentsController } from './appointments/appointments.controller.js';
 import { ChatController } from './store/chat.controller.js';
 import { StoreController } from './store/store.controller.js';
@@ -31,7 +32,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     OrdersModule,
     AdminModule,
   ],
-  controllers: [AppController, AuthController, StoreController, ChatController, AppointmentsController],
+  controllers: [AppController, AuthController, StoreController, ChatController, AppointmentsController, AnalyticsController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

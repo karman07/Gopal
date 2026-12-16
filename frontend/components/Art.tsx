@@ -1,3 +1,4 @@
+import SmartImg from "@/components/ui/SmartImg";
 import type { CSSProperties } from "react";
 
 /**
@@ -34,7 +35,7 @@ export default function Art({
 }) {
   if (src) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={alt} loading="lazy" className={`${/object-(contain|cover)/.test(className) ? "" : "object-cover "}${className}`} style={style} />;
+    return <SmartImg src={src} alt={alt} loading="lazy" className={`${/object-(contain|cover)/.test(className) ? "" : "object-cover "}${className}`} style={style} />;
   }
   return (
     <div

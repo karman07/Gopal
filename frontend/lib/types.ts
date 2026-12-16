@@ -28,7 +28,7 @@ export interface About {
 }
 
 export interface PublicSettings {
-  store: { name: string; address: string; phone: string; whatsapp: string; email: string; timings: string; mapEmbedUrl: string };
+  store: { name: string; address: string; phone: string; email: string; timings: string; mapEmbedUrl: string };
   licences: { ayush: string; gmp: string; fssai: string };
   homepage: {
     announcement: string;

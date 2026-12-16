@@ -62,10 +62,10 @@ export class MailService {
   }
 
   private apptCard(a: any) {
-    const modes: Record<string, string> = { phone: 'Phone call', video: 'Video call', whatsapp: 'WhatsApp chat', clinic: 'Visit the clinic' };
+    const modes: Record<string, string> = { phone: 'Phone call', video: 'Video call', clinic: 'Visit the clinic' };
     const d = new Date(`${a.date}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     const row = (k: string, v: unknown) => (v ? `<tr><td style="padding:6px 12px 6px 0;color:#6b7a6e">${k}</td><td style="padding:6px 0"><b>${esc(v)}</b></td></tr>` : '');
-    return `<table style="border-collapse:collapse">${row('Reference', a.ref)}${row('Date', d)}${row('Time', a.slot)}${row('Mode', modes[a.mode] ?? a.mode)}${row('Doctor', a.doctor?.name)}${row('Concern', a.concern)}${row('Patient', `${a.name}${a.age ? `, ${a.age} yrs` : ''}${a.gender ? `, ${a.gender}` : ''}`)}${row('Phone', a.phone)}${row('Email', a.email)}</table>${a.notes ? `<p style="margin:14px 0 4px"><b>Notes from patient</b></p><p style="white-space:pre-wrap;border-left:3px solid #c9a24b;padding-left:12px;margin:0">${esc(a.notes)}</p>` : ''}`;
+    return `<table style="border-collapse:collapse">${row('Reference', a.ref)}${row('Date', d)}${row('Time', a.slot)}${row('Mode', modes[a.mode] ?? a.mode)}${row('Doctor', a.doctor?.name)}${a.meetingLink ? `<tr><td style="padding:6px 12px 6px 0;color:#6b7a6e">Meeting link</td><td style="padding:6px 0"><a href="${esc(a.meetingLink)}">${esc(a.meetingLink)}</a></td></tr>` : ''}${row('Concern', a.concern)}${row('Patient', `${a.name}${a.age ? `, ${a.age} yrs` : ''}${a.gender ? `, ${a.gender}` : ''}`)}${row('Phone', a.phone)}${row('Email', a.email)}</table>${a.notes ? `<p style="margin:14px 0 4px"><b>Notes from patient</b></p><p style="white-space:pre-wrap;border-left:3px solid #c9a24b;padding-left:12px;margin:0">${esc(a.notes)}</p>` : ''}`;
   }
 
   /** New appointment: confirmation to the patient and an alert to every admin. Never throws. */
@@ -82,19 +82,100 @@ export class MailService {
     }
   }
 
-  /** Status or schedule changed by the admin: tell the patient. Never throws. */
+  /** Anything the patient should know changed (status, time, doctor, meeting link): tell them. Never throws. */
   async appointmentUpdated(a: any, before: any) {
     try {
       const moved = a.date !== before.date || a.slot !== before.slot;
-      const line = a.status === 'cancelled' ? 'Your appointment has been cancelled. Please book again or contact us if this is unexpected.'
-        : a.status === 'confirmed' ? `Your appointment is confirmed${moved ? ' (the time has changed)' : ''}.`
-        : a.status === 'completed' ? 'Thank you for consulting with us. We hope you feel better soon.'
-        : moved ? 'Your appointment time has been changed.' : null;
-      if (!line) return;
-      await this.send(a.email, `Appointment ${a.status === 'new' ? 'updated' : a.status} (${a.ref})`, this.layout('Appointment update', `<p>${line}</p>${a.adminNote ? `<p><i>${esc(a.adminNote)}</i></p>` : ''}${this.apptCard(a)}`));
+      const linkChanged = (a.meetingLink ?? '') !== (before.meetingLink ?? '');
+      const doctorChanged = String(a.doctor?._id ?? a.doctor ?? '') !== String(before.doctor?._id ?? before.doctor ?? '');
+      const lines: string[] = [];
+      if (a.status === 'cancelled' && before.status !== 'cancelled') lines.push('Your appointment has been cancelled. Please book again or contact us if this is unexpected.');
+      else if (a.status === 'completed' && before.status !== 'completed') lines.push('Thank you for consulting with us. We hope you feel better soon.');
+      else {
+        if (a.status === 'confirmed' && before.status !== 'confirmed') lines.push('Your appointment is confirmed.');
+        if (moved) lines.push('Your appointment has been rescheduled. The new date and time are below.');
+        if (linkChanged && a.meetingLink) lines.push('Your meeting link is ready. Please join at the scheduled time using the link below.');
+        if (doctorChanged && a.doctor?.name) lines.push(`Your consultation is now with ${esc(a.doctor.name)}.`);
+      }
+      if (!lines.length) return;
+      await this.send(a.email, `Appointment ${a.status === 'new' ? 'updated' : a.status} (${a.ref})`, this.layout('Appointment update', `${lines.map((l) => `<p>${l}</p>`).join('')}${a.adminNote ? `<p><i>${esc(a.adminNote)}</i></p>` : ''}${this.apptCard(a)}`));
     } catch (e) {
       this.log.error(`appointmentUpdated: ${(e as Error).message}`);
     }
+  }
+
+  /** Patient asked to reschedule or cancelled: alert every admin. Never throws. */
+  async appointmentRequest(a: any, kind: 'reschedule' | 'cancelled') {
+    try {
+      const admins = await this.adminRecipients();
+      if (!admins.length) return;
+      const msg = kind === 'cancelled'
+        ? `<p><b>${esc(a.name)}</b> cancelled this appointment.</p>`
+        : `<p><b>${esc(a.name)}</b> asked to move this appointment to <b>${esc(a.request?.date)} · ${esc(a.request?.slot)}</b>.${a.request?.reason ? ` Reason: ${esc(a.request.reason)}` : ''} Open the admin panel to approve or reject.</p>`;
+      await this.send(admins, `${kind === 'cancelled' ? 'Cancelled' : 'Reschedule request'}: ${a.ref} (${a.name})`, this.layout(kind === 'cancelled' ? 'Appointment cancelled by patient' : 'Reschedule request', `${msg}${this.apptCard(a)}`));
+    } catch (e) {
+      this.log.error(`appointmentRequest: ${(e as Error).message}`);
+    }
+  }
+
+  /** Reschedule request decided: tell the patient. Never throws. */
+  async rescheduleDecision(a: any, approved: boolean) {
+    try {
+      const line = approved ? 'Your reschedule request was approved. Your new date and time are below.' : 'We could not move your appointment to the requested time, so it stays as below. Please contact us if you need a different time.';
+      await this.send(a.email, `Reschedule ${approved ? 'approved' : 'declined'} (${a.ref})`, this.layout('Reschedule update', `<p>${line}</p>${a.adminNote ? `<p><i>${esc(a.adminNote)}</i></p>` : ''}${this.apptCard(a)}`));
+    } catch (e) {
+      this.log.error(`rescheduleDecision: ${(e as Error).message}`);
+    }
+  }
+
+  /** A personal coupon issued to a patient. Never throws. */
+  async couponIssued(a: any, c: any) {
+    try {
+      const off = c.type === 'percent' ? `${c.value}% off` : `₹${c.value} off`;
+      const exp = c.expiresAt ? ` Valid until ${new Date(c.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}.` : '';
+      await this.send(a.email, `A gift for you from Gopal Ayurvedic Center`, this.layout(`Hello ${esc(a.name)}`, `<p>As a thank you, here is a personal coupon for ${off}${c.minOrder ? ` on orders above ₹${c.minOrder}` : ''}.${exp}</p><p style="font-size:24px;letter-spacing:.12em;text-align:center;border:2px dashed #c9a24b;padding:14px;border-radius:10px"><b>${esc(c.code)}</b></p><p>Enter it at checkout. It works only with this email address.</p>`));
+    } catch (e) {
+      this.log.error(`couponIssued: ${(e as Error).message}`);
+    }
+  }
+
+  /** Order moved to a new stage (or tracking was added): tell the customer in plain words. Never throws. */
+  async orderStatusChanged(order: any, before?: { status?: string; carrier?: string; number?: string }) {
+    try {
+      const o = order.toObject ? order.toObject() : order;
+      const to = o.address?.email;
+      if (!to) return;
+      const trk = o.tracking ?? {};
+      const trackingLine = trk.number ? `<p>Tracking: <b>${esc(trk.carrier || 'Courier')}</b> ${esc(trk.number)}</p>` : '';
+      const statusChanged = !before || before.status !== o.status;
+      const trackingChanged = !!before && ((before.number ?? '') !== (trk.number ?? '') || (before.carrier ?? '') !== (trk.carrier ?? ''));
+      const lines: Record<string, [string, string]> = {
+        packed: ['Your order is packed', 'Good news! Your order has been packed and will be handed to the courier soon.'],
+        shipped: ['Your order is on its way', 'Your order has been shipped. You can use the tracking details below to follow it.'],
+        delivered: ['Your order was delivered', 'Your order has been delivered. We hope you love it. If anything is wrong, just reply to this email and we will help.'],
+        cancelled: ['Your order was cancelled', 'Your order has been cancelled. If you paid online, any refund will reach your account in a few working days. If this was a surprise, please contact us.'],
+        refunded: ['Your refund has been started', 'Your order was cancelled and your refund has been started. It usually reaches your account in 5 to 7 working days.'],
+      };
+      let subject: string;
+      let heading: string;
+      let text: string;
+      if (statusChanged && lines[o.status]) {
+        [heading, text] = lines[o.status];
+        subject = `${heading} (${o.number})`;
+      } else if (trackingChanged && trk.number) {
+        heading = 'Tracking details updated';
+        text = 'We have added tracking details for your order.';
+        subject = `${heading} (${o.number})`;
+      } else return;
+      await this.send(to, subject, this.layout(heading, `<p>Hello ${esc(o.address?.name)},</p><p>${text}</p>${trackingLine}<p style="color:#6b7a6e">Order <b>${esc(o.number)}</b> · ${rs(o.total)}</p>${this.summary(o)}`));
+    } catch (e) {
+      this.log.error(`orderStatusChanged: ${(e as Error).message}`);
+    }
+  }
+
+  /** Six-digit code to confirm that an email address really belongs to the customer. */
+  async emailVerification(email: string, name: string | undefined, code: string) {
+    return this.send(email, `Your Gopal verification code: ${code}`, this.layout('Verify your email', `<p>Hello${name ? ` ${esc(name)}` : ''},</p><p>Use this code to verify your email address. It works for 10 minutes.</p><p style="font-size:30px;letter-spacing:.3em;text-align:center;border:2px dashed #c9a24b;padding:14px;border-radius:10px"><b>${esc(code)}</b></p><p style="color:#6b7a6e">If you did not ask for this, you can ignore this email.</p>`));
   }
 
   private layout(title: string, body: string) {
@@ -121,12 +202,12 @@ ${o.discount ? `<tr><td>Discount${o.coupon ? ` (${esc(o.coupon)})` : ''}</td><td
       const jobs: Promise<boolean>[] = [];
       if (o.address?.email) {
         jobs.push(this.send(o.address.email, `Order ${o.number} received`, this.layout(`Thank you, ${esc(o.address.name)}`,
-          `<p>We have received your order <b>${esc(o.number)}</b>${paid ? ' and your payment' : ''}. ${paid ? '' : 'We will contact you shortly to confirm the order and payment details. '}You will get another email when it ships.</p>${sum}`)));
+          `<p>Thank you for your order <b>${esc(o.number)}</b>${paid ? '. Your payment was received' : ''}. We are getting it ready and you will get another email when it ships. You can follow its progress any time under My orders.</p>${sum}`)));
       }
       const admins = await this.adminRecipients();
       if (admins.length) {
         jobs.push(this.send(admins, `New order ${o.number} · ${rs(o.total)}`, this.layout(`New order ${esc(o.number)}`,
-          `<p>${esc(o.address?.name)} placed an order worth <b>${rs(o.total)}</b> (${paid ? 'paid online' : 'awaiting confirmation'}).</p>${sum}<p style="margin-top:16px">Open the admin panel &rarr; Orders to process it.</p>`)));
+          `<p>${esc(o.address?.name)} placed an order worth <b>${rs(o.total)}</b> (${paid ? 'paid online' : 'payment not yet received'}).</p>${sum}<p style="margin-top:16px">Open the admin panel &rarr; Orders to process it.</p>`)));
       }
       await Promise.all(jobs);
     } catch (e) {

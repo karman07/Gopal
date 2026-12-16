@@ -1,3 +1,4 @@
+import SmartImg from "@/components/ui/SmartImg";
 import Image from "next/image";
 import { imgUrl } from "@/lib/types";
 
@@ -6,7 +7,7 @@ export default function ProductImage({ src, alt, className = "", fit = "contain"
   const url = imgUrl(src);
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt={alt} loading="lazy" className={`${fit === "cover" ? "object-cover" : "object-contain"} ${className}`} />;
+    return <SmartImg src={url} alt={alt} loading="lazy" className={`${fit === "cover" ? "object-cover" : "object-contain"} ${className}`} />;
   }
   return (
     <div role="img" aria-label={alt} className={`grid place-items-center ${className}`}>

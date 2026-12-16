@@ -43,10 +43,11 @@ export class PricingService {
     return { zone: zone.name, charge: free ? 0 : zone.charge, serviceable: true, distanceKm: null };
   }
 
-  async applyCoupon(code: string | undefined, subtotal: number) {
+  async applyCoupon(code: string | undefined, subtotal: number, email?: string) {
     if (!code) return { discount: 0, coupon: null as any };
     const c = await this.coupons.findOne({ code: code.toUpperCase(), active: true }).lean();
     if (!c) throw new BadRequestException('Invalid coupon');
+    if (c.forEmail && email !== undefined && c.forEmail !== email.toLowerCase()) throw new BadRequestException('This coupon was issued to another customer');
     if (c.expiresAt && c.expiresAt < new Date()) throw new BadRequestException('Coupon has expired');
     if (c.usageLimit != null && c.used >= c.usageLimit) throw new BadRequestException('Coupon usage limit reached');
     if (subtotal < (c.minOrder ?? 0)) throw new BadRequestException(`Minimum order ₹${c.minOrder} for this coupon`);
@@ -57,7 +58,7 @@ export class PricingService {
   }
 
   /** Server-side pricing: never trusts prices sent by the client. */
-  async price(lines: CartLine[], opts: { pincode?: string; couponCode?: string }) {
+  async price(lines: CartLine[], opts: { pincode?: string; couponCode?: string; email?: string }) {
     if (!lines.length) throw new BadRequestException('Cart is empty');
     const prods = await this.products.find({ _id: { $in: lines.map((l) => l.productId) }, visible: true }).lean();
     const byId = new Map(prods.map((p) => [String(p._id), p]));
@@ -70,7 +71,7 @@ export class PricingService {
       return { product: p._id, packLabel: pack.label, name: p.name, image: p.images?.[0], price: pack.price, qty: l.qty };
     });
     const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
-    const { discount, coupon } = await this.applyCoupon(opts.couponCode, subtotal);
+    const { discount, coupon } = await this.applyCoupon(opts.couponCode, subtotal, opts.email);
     const del = await this.deliveryCharge(opts.pincode, subtotal - discount);
     if (!del.serviceable) throw new BadRequestException(del.reason ?? 'Delivery is not available for this pincode');
     const total = Math.round(subtotal - discount + del.charge);

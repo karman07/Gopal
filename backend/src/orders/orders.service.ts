@@ -1,8 +1,7 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Model } from 'mongoose';
-import Razorpay from 'razorpay';
 import { PricingService } from '../common/pricing.service.js';
 import { SettingsService } from '../common/settings.service.js';
 import { MailService } from '../common/mail.service.js';
@@ -16,8 +15,6 @@ export interface CheckoutInput {
 
 @Injectable()
 export class OrdersService {
-  private rzp: Razorpay | null = null;
-
   constructor(
     @InjectModel('Order') readonly orders: Model<any>,
     @InjectModel('Product') private readonly products: Model<any>,
@@ -28,16 +25,37 @@ export class OrdersService {
     private readonly settings: SettingsService,
     private readonly mail: MailService,
   ) {
-    const { RAZORPAY_KEY_ID: id, RAZORPAY_KEY_SECRET: secret } = process.env;
-    if (id && secret) this.rzp = new Razorpay({ key_id: id, key_secret: secret });
   }
 
-  get razorpayEnabled() {
-    return !!this.rzp;
+  /** Cashfree is the only payment method: there is no cash on delivery. */
+  get cashfreeEnabled() {
+    return !!(process.env.CASHFREE_APP_ID && process.env.CASHFREE_SECRET_KEY);
+  }
+
+  /** CASHFREE_ENV=sandbox|production; if unset, a key containing "_prod_" means production. */
+  get cashfreeMode(): 'production' | 'sandbox' {
+    const e = (process.env.CASHFREE_ENV ?? '').toLowerCase();
+    if (e === 'production' || e === 'sandbox') return e;
+    return (process.env.CASHFREE_SECRET_KEY ?? '').includes('_prod_') ? 'production' : 'sandbox';
+  }
+
+  private async cf<T = any>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+    const base = this.cashfreeMode === 'production' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
+    const res = await fetch(`${base}${path}`, {
+      method: init.method ?? 'GET',
+      headers: { 'x-client-id': process.env.CASHFREE_APP_ID!, 'x-client-secret': process.env.CASHFREE_SECRET_KEY!, 'x-api-version': '2023-08-01', 'Content-Type': 'application/json' },
+      body: init.body ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(20_000),
+    });
+    const json: any = await res.json().catch(() => ({}));
+    if (!res.ok) throw new BadRequestException(json?.message ?? `Payment gateway error (${res.status})`);
+    return json as T;
   }
 
   async create(userId: string, input: CheckoutInput) {
-    const priced = await this.pricing.price(input.items, { pincode: input.address.pincode, couponCode: input.couponCode });
+    if (!this.cashfreeEnabled) throw new ServiceUnavailableException('Online payment is not available right now. Please try again shortly.');
+    const buyer: any = input.couponCode ? await this.users.findById(userId).select('email').lean() : null;
+    const priced = await this.pricing.price(input.items, { pincode: input.address.pincode, couponCode: input.couponCode, email: buyer?.email ?? '' });
 
     // reserve stock atomically, roll back if any line fails
     const reserved: typeof priced.items = [];
@@ -56,7 +74,6 @@ export class OrdersService {
       throw e;
     }
 
-    const useRzp = this.razorpayEnabled;
     const order = await this.orders.create({
       number: `GP-${Date.now().toString(36).toUpperCase()}${randomCode(2)}`,
       user: userId,
@@ -67,9 +84,9 @@ export class OrdersService {
       total: priced.total,
       coupon: priced.coupon?.code,
       address: input.address,
-      paymentMode: useRzp ? 'razorpay' : 'manual',
-      status: useRzp ? 'pending_payment' : 'placed',
-      timeline: [{ status: useRzp ? 'pending_payment' : 'placed', note: useRzp ? 'Awaiting payment' : 'Order placed (confirmation by email)' }],
+      paymentMode: 'cashfree',
+      status: 'pending_payment',
+      timeline: [{ status: 'pending_payment', note: 'Awaiting payment' }],
     });
     if (priced.coupon) await this.coupons.updateOne({ _id: priced.coupon._id }, { $inc: { used: 1 } });
 
@@ -83,26 +100,44 @@ export class OrdersService {
       await this.users.updateOne({ _id: userId }, { $push: { addresses: { ...input.address, label: 'Home' } } });
     }
 
-    if (!useRzp) {
-      void this.mail.orderReceived(order); // customer + admins; never blocks or fails the order
-      return { order };
+    try {
+      const session = await this.cf<{ payment_session_id: string }>('/orders', {
+        method: 'POST',
+        body: {
+          order_id: order.number,
+          order_amount: order.total,
+          order_currency: 'INR',
+          customer_details: { customer_id: String(userId), customer_name: input.address.name, customer_email: input.address.email, customer_phone: input.address.phone },
+          order_meta: { return_url: `${process.env.FRONTEND_URL ?? 'http://localhost:3000'}/order-success/${order._id}` },
+          order_note: `Gopal Ayurvedic Center ${order.number}`,
+        },
+      });
+      order.payment.cashfreeOrderId = order.number;
+      await order.save();
+      return { order, payment: { sessionId: session.payment_session_id, mode: this.cashfreeMode } };
+    } catch (e) {
+      // could not start the payment: release the stock and the coupon so nothing is left hanging
+      await this.cancel(String(order._id), { note: 'Payment could not be started' }).catch(() => undefined);
+      if (priced.coupon) await this.coupons.updateOne({ _id: priced.coupon._id }, { $inc: { used: -1 } });
+      throw e;
     }
-
-    const rzpOrder = await this.rzp!.orders.create({ amount: order.total * 100, currency: 'INR', receipt: order.number });
-    order.payment.razorpayOrderId = rzpOrder.id;
-    await order.save();
-    return { order, payment: { keyId: process.env.RAZORPAY_KEY_ID, razorpayOrderId: rzpOrder.id, amount: order.total * 100, currency: 'INR' } };
   }
 
-  verifySignature(orderId: string, paymentId: string, signature: string) {
-    const expected = createHmac('sha256', process.env.RAZORPAY_KEY_SECRET ?? '').update(`${orderId}|${paymentId}`).digest('hex');
-    return this.safeEqual(expected, signature);
+  /** Asks Cashfree for the truth about an order and marks it paid when (and only when) they say PAID for the full amount. */
+  async syncPayment(order: any) {
+    if (order.payment?.status === 'paid' || order.paymentMode !== 'cashfree' || !order.payment?.cashfreeOrderId) return order;
+    const remote = await this.cf<any>(`/orders/${encodeURIComponent(order.payment.cashfreeOrderId)}`);
+    if (remote.order_status !== 'PAID' || Number(remote.order_amount) !== Number(order.total)) return order;
+    const pays = await this.cf<any[]>(`/orders/${encodeURIComponent(order.payment.cashfreeOrderId)}/payments`).catch(() => []);
+    const ok = pays.find((p) => p.payment_status === 'SUCCESS');
+    return this.markPaid(order.payment.cashfreeOrderId, String(ok?.cf_payment_id ?? 'cashfree'));
   }
 
-  verifyWebhook(rawBody: Buffer, signature: string) {
-    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-    if (!secret) return false;
-    return this.safeEqual(createHmac('sha256', secret).update(rawBody).digest('hex'), signature);
+  /** Webhook authenticity: base64(HMAC-SHA256(timestamp + rawBody, secret)). */
+  verifyWebhook(rawBody: Buffer, signature: string, timestamp: string) {
+    const secret = process.env.CASHFREE_SECRET_KEY;
+    if (!secret || !signature || !timestamp) return false;
+    return this.safeEqual(createHmac('sha256', secret).update(timestamp + rawBody.toString('utf8')).digest('base64'), signature);
   }
 
   private safeEqual(a: string, b: string) {
@@ -111,8 +146,8 @@ export class OrdersService {
     return x.length === y.length && timingSafeEqual(x, y);
   }
 
-  async markPaid(razorpayOrderId: string, paymentId: string) {
-    const order = await this.orders.findOne({ 'payment.razorpayOrderId': razorpayOrderId });
+  async markPaid(cashfreeOrderId: string, paymentId: string) {
+    const order = await this.orders.findOne({ 'payment.cashfreeOrderId': cashfreeOrderId });
     if (!order) throw new NotFoundException('Order not found');
     if (order.payment.status === 'paid') return order; // idempotent: webhook and client verify both land here
     order.payment.status = 'paid';
@@ -144,14 +179,17 @@ export class OrdersService {
     await this.restockItems(order.items, `cancel ${order.number}`);
     let status = 'cancelled';
     if (opts.refund && order.payment.status === 'paid') {
-      if (!this.rzp || !order.payment.paymentId) throw new BadRequestException('Refund is not possible: Razorpay is not configured');
-      const refund = await this.rzp.payments.refund(order.payment.paymentId, { amount: order.total * 100 });
-      order.payment.refundId = refund.id;
+      if (!this.cashfreeEnabled || !order.payment.cashfreeOrderId) throw new BadRequestException('Refund is not possible: Cashfree is not configured');
+      const refundId = `RF-${order.number}`;
+      await this.cf(`/orders/${encodeURIComponent(order.payment.cashfreeOrderId)}/refunds`, { method: 'POST', body: { refund_amount: order.total, refund_id: refundId, refund_note: opts.note ?? 'Order cancelled' } });
+      order.payment.refundId = refundId;
       order.payment.status = 'refunded';
       status = 'refunded';
     }
     order.status = status;
     order.timeline.push({ status, note: opts.note ?? (opts.userId ? 'Cancelled by customer' : 'Cancelled by store') });
-    return order.save();
+    const saved = await order.save();
+    void this.mail.orderStatusChanged(saved, { status: 'placed' });
+    return saved;
   }
 }

@@ -55,6 +55,7 @@ export class StoreController {
     @InjectModel('Order') private readonly orders: Model<any>,
     @InjectModel('BlogPost') private readonly blog: Model<any>,
     @InjectModel('Subscriber') private readonly subscribers: Model<any>,
+    @InjectModel('ContactMessage') private readonly messages: Model<any>,
     private readonly settings: SettingsService,
     private readonly mail: MailService,
     private readonly pricing: PricingService,
@@ -227,6 +228,7 @@ export class StoreController {
   @Post('contact')
   @HttpCode(200)
   async contact(@Body({ schema: contactSchema }) body: z.infer<typeof contactSchema>) {
+    await this.messages.create({ name: body.name, email: body.email, phone: body.phone, message: body.message }); // kept in the admin panel as well as emailed
     await this.mail.contactMessage(body);
     return { sent: true };
   }

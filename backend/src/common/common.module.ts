@@ -6,7 +6,9 @@ import { AdminGuard, AuthGuard } from './guards.js';
 import { SettingsService } from './settings.service.js';
 import { GeoService } from './geo.service.js';
 import { MailService } from './mail.service.js';
+import { AiUsageService } from './ai-usage.service.js';
 import { PricingService } from './pricing.service.js';
+import { SiteKnowledgeService } from './site-knowledge.service.js';
 
 @Global()
 @Module({
@@ -17,7 +19,7 @@ import { PricingService } from './pricing.service.js';
       useFactory: () => ({ secret: process.env.JWT_SECRET, signOptions: { expiresIn: '30d' } }),
     }),
   ],
-  providers: [AuthGuard, AdminGuard, SettingsService, PricingService, MailService, GeoService],
-  exports: [MongooseModule, AuthGuard, AdminGuard, SettingsService, PricingService, MailService, GeoService],
+  providers: [AuthGuard, AdminGuard, AiUsageService, SettingsService, PricingService, MailService, GeoService, SiteKnowledgeService],
+  exports: [MongooseModule, AuthGuard, AdminGuard, AiUsageService, SettingsService, PricingService, MailService, GeoService, SiteKnowledgeService],
 })
 export class CommonModule {}

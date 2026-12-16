@@ -1,3 +1,4 @@
+import SmartImg from "@/components/ui/SmartImg";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -29,7 +30,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/products">[
             return (
               <Link key={c.slug} href={on ? "/products" : `/products?concern=${c.slug}`} className="group flex w-20 shrink-0 flex-col items-center gap-2 text-center md:w-24">
                 <span className={`size-16 overflow-hidden rounded-full border-2 bg-surface md:size-20 ${on ? "border-gold" : "border-line group-hover:border-gold"}`}>
-                  {c.image && <img src={imgUrl(c.image)} alt="" loading="lazy" className="size-full object-cover" />}
+                  {c.image && <SmartImg src={imgUrl(c.image)} alt="" loading="lazy" className="size-full object-cover" />}
                 </span>
                 <span className={`text-xs ${on ? "font-semibold text-green" : "text-muted"}`}>{c.name}</span>
               </Link>
@@ -47,9 +48,9 @@ async function Results({ searchParams }: { searchParams: PageProps<"/products">[
       )}
       {data.pages > 1 && (
         <nav className="mt-14 flex items-center justify-center gap-4" aria-label="Pagination">
-          {page > 1 && <Link className="btn-secondary" href={pageHref(page - 1)}>Previous</Link>}
+          {page > 1 && <Link data-scroll-top className="btn-secondary" href={pageHref(page - 1)}>Previous</Link>}
           <span className="text-xs text-muted">Page {page} of {data.pages}</span>
-          {page < data.pages && <Link className="btn-secondary" href={pageHref(page + 1)}>Next</Link>}
+          {page < data.pages && <Link data-scroll-top className="btn-secondary" href={pageHref(page + 1)}>Next</Link>}
         </nav>
       )}
     </>

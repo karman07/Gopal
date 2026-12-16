@@ -82,7 +82,7 @@ We use your details only to run your account, deliver and confirm orders (includ
 
 ## Who sees it
 - Our delivery partners receive your name, address and phone number to deliver your parcel.
-- Payments are handled by Razorpay; we never see or store your card details.
+- Payments are handled by Cashfree; we never see or store your card details.
 - Order emails are sent through our email provider, Resend.
 
 ## Your choices

@@ -14,6 +14,17 @@ export const UserSchema = new Schema(
     name: String,
     email: { type: String, lowercase: true, index: true },
     avatar: String,
+    emailVerified: { type: Boolean, default: false },
+    emailCodeHash: { type: String, select: false },
+    emailCodeExpires: Date,
+    emailCodeAttempts: { type: Number, default: 0 },
+    dob: String, // YYYY-MM-DD
+    gender: { type: String, enum: ['female', 'male', 'other', ''] },
+    altPhone: String,
+    dosha: { type: String, enum: ['vata', 'pitta', 'kapha', 'unsure', ''] },
+    healthConcerns: [String],
+    allergies: String,
+    emailUpdates: { type: Boolean, default: true },
     phoneVerified: { type: Boolean, default: true }, // sign-in is by OTP, so every phone is verified
     role: { type: String, enum: ['customer', 'admin'], default: 'customer' },
     passwordHash: { type: String, select: false },
@@ -96,8 +107,8 @@ export const OrderSchema = new Schema(
     coupon: String,
     address: { name: String, phone: String, email: String, line1: String, line2: String, city: String, state: String, pincode: String },
     status: { type: String, enum: ORDER_STATUSES, default: 'pending_payment', index: true },
-    paymentMode: { type: String, enum: ['razorpay', 'manual', 'whatsapp'], default: 'razorpay' },
-    payment: { razorpayOrderId: String, paymentId: String, status: { type: String, default: 'unpaid' }, refundId: String },
+    paymentMode: { type: String, default: 'cashfree' }, // validated on input; older orders may carry other values
+    payment: { cashfreeOrderId: String, razorpayOrderId: String, paymentId: String, status: { type: String, default: 'unpaid' }, refundId: String },
     tracking: { carrier: String, number: String },
     timeline: [{ status: String, note: String, at: { type: Date, default: Date.now }, _id: false }],
   },
@@ -115,6 +126,8 @@ export const CouponSchema = new Schema(
     usageLimit: Number,
     used: { type: Number, default: 0 },
     active: { type: Boolean, default: true },
+    forEmail: { type: String, lowercase: true, index: true }, // personal coupon: only this customer can use it
+    appointment: String, // appointment ref it was issued for
   },
   opts,
 );
@@ -162,6 +175,11 @@ export const AuditLogSchema = new Schema(
 
 export const PincodeGeoSchema = new Schema({ pin: { type: String, unique: true }, lat: Number, lon: Number, place: String }, opts);
 
+export const ContactMessageSchema = new Schema(
+  { name: String, email: { type: String, lowercase: true }, phone: String, message: String, status: { type: String, enum: ['new', 'replied', 'archived'], default: 'new', index: true }, note: String },
+  opts,
+);
+
 export const SubscriberSchema = new Schema({ email: { type: String, unique: true, lowercase: true } }, opts);
 
 export const DiseaseSchema = new Schema(
@@ -184,18 +202,80 @@ export const AppointmentSchema = new Schema(
     phone: { type: String, required: true },
     age: Number,
     gender: String,
-    mode: { type: String, enum: ['phone', 'video', 'whatsapp', 'clinic'], default: 'phone' },
+    mode: { type: String, default: 'phone' }, // validated on input (phone, video, clinic)
     date: { type: String, required: true, index: true }, // YYYY-MM-DD
     slot: { type: String, required: true },
     concern: String,
     notes: String,
     status: { type: String, enum: ['new', 'confirmed', 'completed', 'cancelled'], default: 'new', index: true },
     adminNote: String,
+    meetingLink: String,
+    closed: { type: Boolean, default: false, index: true }, // inquiry closed by admin
+    closedAt: Date,
+    coupon: String, // personal coupon issued for this patient
+    /** Patient asks to move or cancel; admin approves or rejects. */
+    request: { type: { type: String, enum: ['reschedule'] }, date: String, slot: String, reason: String, status: { type: String, enum: ['pending', 'approved', 'rejected'] }, at: Date, _id: false },
+    timeline: [{ at: { type: Date, default: Date.now }, by: String, event: String, note: String, _id: false }],
   },
   opts,
 );
 
+/** First-party analytics: one row per page view or action. No IPs or cookies; `sid` is a random id kept in the visitor's browser. */
+export const AnalyticsEventSchema = new Schema(
+  {
+    sid: { type: String, index: true },
+    user: oid('User'),
+    type: { type: String, enum: ['pageview', 'search', 'add_to_cart', 'chat_open', 'event'], index: true },
+    path: String,
+    name: String, // search term or event name
+    referrer: String, // external host only
+    device: String,
+    browser: String,
+    os: String,
+    utm: String,
+    meta: Schema.Types.Mixed,
+    createdAt: { type: Date, default: Date.now, index: true, expires: 60 * 60 * 24 * 400 },
+  },
+  { versionKey: false },
+);
+AnalyticsEventSchema.index({ type: 1, createdAt: -1 });
+
+/** Every question asked to the website chat assistant. */
+export const ChatLogSchema = new Schema(
+  {
+    sid: { type: String, index: true },
+    user: oid('User'),
+    question: String,
+    reply: String,
+    topics: [String],
+    productsShown: [String],
+    answered: Boolean, // false when nothing in the catalogue matched
+    medical: Boolean,
+    createdAt: { type: Date, default: Date.now, index: true, expires: 60 * 60 * 24 * 400 },
+  },
+  { versionKey: false },
+);
+
+/** One row per AI call, so token use and cost can be reported exactly. */
+export const AiUsageSchema = new Schema(
+  {
+    kind: { type: String, enum: ['customer_chat', 'admin_assistant'], index: true },
+    model: String,
+    user: oid('User'),
+    promptTokens: { type: Number, default: 0 },
+    outputTokens: { type: Number, default: 0 }, // includes thinking tokens, which are billed as output
+    thinkingTokens: { type: Number, default: 0 },
+    totalTokens: { type: Number, default: 0 },
+    costUsd: { type: Number, default: 0 },
+    createdAt: { type: Date, default: Date.now, index: true, expires: 60 * 60 * 24 * 400 },
+  },
+  { versionKey: false },
+);
+
 export const MODEL_DEFS = [
+  { name: 'AiUsage', schema: AiUsageSchema },
+  { name: 'AnalyticsEvent', schema: AnalyticsEventSchema },
+  { name: 'ChatLog', schema: ChatLogSchema },
   { name: 'Disease', schema: DiseaseSchema },
   { name: 'Doctor', schema: DoctorSchema },
   { name: 'Appointment', schema: AppointmentSchema },
@@ -212,5 +292,6 @@ export const MODEL_DEFS = [
   { name: 'StockMovement', schema: StockMovementSchema },
   { name: 'AuditLog', schema: AuditLogSchema },
   { name: 'Subscriber', schema: SubscriberSchema },
+  { name: 'ContactMessage', schema: ContactMessageSchema },
   { name: 'PincodeGeo', schema: PincodeGeoSchema },
 ];

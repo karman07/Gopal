@@ -40,7 +40,6 @@ export const ANNOUNCEMENT = "Free shipping on orders above ₹999 · Pure, tradi
 export const BUSINESS = {
   address: "",
   phone: "",
-  whatsapp: "",
   email: "",
   timings: "",
   licences: {

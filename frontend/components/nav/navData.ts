@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
-import type { Product, Taxo } from "@/lib/types";
+import type { Disease, Product, Taxo } from "@/lib/types";
 
-export interface NavData { categories: Taxo[]; concerns: Taxo[]; featured: Product[] }
+export interface NavData { categories: Taxo[]; concerns: Taxo[]; diseases: Disease[]; featured: Product[] }
 let cache: NavData | null = null;
 let pending: Promise<NavData> | null = null;
 
@@ -12,8 +12,9 @@ function load() {
   pending ??= Promise.all([
     api<Taxo[]>("/categories").catch(() => []),
     api<Taxo[]>("/concerns").catch(() => []),
+    api<Disease[]>("/diseases").catch(() => []),
     api<{ items: Product[] }>("/products?bestSeller=true&limit=3").then((r) => r.items).catch(() => []),
-  ]).then(([categories, concerns, featured]) => (cache = { categories, concerns, featured }));
+  ]).then(([categories, concerns, diseases, featured]) => (cache = { categories, concerns, diseases, featured }));
   return pending;
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import SmartImg from "@/components/ui/SmartImg";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +9,7 @@ import { getCountries, type Country, type Place } from "@/lib/geo";
 import { imgUrl } from "@/lib/types";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { signOut, updateUser, type User } from "@/store/slices";
+import DatePicker from "@/components/ui/DatePicker";
 import CountryCodePicker from "./CountryCodePicker";
 import PlaceSearch from "./PlaceSearch";
 
@@ -22,7 +24,7 @@ function Avatar({ user, size = 96 }: { user: User; size?: number }) {
   const initial = (user.name ?? user.phone ?? "?").trim().charAt(0).toUpperCase();
   return src
     // eslint-disable-next-line @next/next/no-img-element
-    ? <img src={src} alt="Your profile picture" width={size} height={size} className="rounded-full border border-line object-cover" style={{ width: size, height: size }} />
+    ? <SmartImg src={src} alt="Your profile picture" width={size} height={size} className="rounded-full border border-line object-cover" style={{ width: size, height: size }} />
     : <span aria-hidden="true" className="grid place-items-center rounded-full bg-green font-serif text-3xl text-cream" style={{ width: size, height: size }}>{initial}</span>;
 }
 
@@ -31,10 +33,33 @@ const showPhone = (p?: string) => (!p ? "" : p.startsWith("+") ? p : `+91 ${p}`)
 export default function ProfileView({ token }: { token: string }) {
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user)!;
-  const [name, setName] = useState(user.name ?? "");
-  const [email, setEmail] = useState(user.email ?? "");
+  const [d, setD] = useState({
+    name: user.name ?? "", email: user.email ?? "", dob: user.dob ?? "", gender: user.gender ?? "", altPhone: user.altPhone ?? "",
+    dosha: user.dosha ?? "", healthConcerns: user.healthConcerns ?? [], allergies: user.allergies ?? "",
+    emailUpdates: user.emailUpdates !== false,
+  });
+  async function sendCode() {
+    setVBusy(true); setVMsg(null);
+    try { await api("/me/email/send-code", { method: "POST", token, body: {} }); setVStep("code"); setVMsg({ ok: true, text: `We sent a 6-digit code to ${user.email}. It works for 10 minutes.` }); }
+    catch (err) { setVMsg({ ok: false, text: (err as Error).message }); } finally { setVBusy(false); }
+  }
+  async function confirmCode(e: React.FormEvent) {
+    e.preventDefault(); setVBusy(true); setVMsg(null);
+    try { dispatch(updateUser(await api<User>("/me/email/verify", { token, body: { code: vCode } }))); setVStep("idle"); setVCode(""); setVMsg({ ok: true, text: "Your email is verified. Thank you!" }); }
+    catch (err) { setVMsg({ ok: false, text: (err as Error).message }); } finally { setVBusy(false); }
+  }
+  const set = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => setD((x) => ({ ...x, [k]: v }));
+  const toggleConcern = (c: string) => set("healthConcerns", d.healthConcerns.includes(c) ? d.healthConcerns.filter((x) => x !== c) : [...d.healthConcerns, c]);
+  // how complete the profile is, so people know what is still missing
+  const checks: [string, boolean][] = [["Name", !!d.name.trim()], ["Email", !!d.email.trim()], ["Date of birth", !!d.dob], ["Gender", !!d.gender], ["Body type", !!d.dosha], ["Health interests", d.healthConcerns.length > 0], ["Saved address", (user.addresses ?? []).length > 0], ["Photo", !!user.avatar]];
+  const done = checks.filter(([, ok]) => ok).length;
+  const pct = Math.round((done / checks.length) * 100);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [vStep, setVStep] = useState<"idle" | "code">("idle");
+  const [vCode, setVCode] = useState("");
+  const [vMsg, setVMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [vBusy, setVBusy] = useState(false);
   const [editing, setEditing] = useState<Address | null>(null);
   const [countries, setCountries] = useState<Country[]>([]);
   const file = useRef<HTMLInputElement>(null);
@@ -46,7 +71,7 @@ export default function ProfileView({ token }: { token: string }) {
   async function saveDetails(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setMsg(null);
-    try { await patch({ name: name.trim(), ...(email.trim() && { email: email.trim() }) }); setMsg({ ok: true, text: "Details saved." }); }
+    try { await patch({ name: d.name.trim(), ...(d.email.trim() && { email: d.email.trim() }), dob: d.dob, gender: d.gender, altPhone: d.altPhone.trim(), dosha: d.dosha, healthConcerns: d.healthConcerns, allergies: d.allergies.trim(), emailUpdates: d.emailUpdates }); setMsg({ ok: true, text: "Your details have been saved." }); }
     catch (err) { setMsg({ ok: false, text: (err as Error).message }); } finally { setBusy(false); }
   }
 
@@ -76,7 +101,7 @@ export default function ProfileView({ token }: { token: string }) {
 
   return (
     <div className="space-y-12">
-      <div className="flex items-center gap-5">
+      <div className="card flex items-center gap-5 p-5">
         <Avatar user={user} />
         <div>
           <p className="font-serif text-2xl">{user.name || "Welcome"}</p>
@@ -89,12 +114,98 @@ export default function ProfileView({ token }: { token: string }) {
         </div>
       </div>
 
-      <form onSubmit={saveDetails} className="space-y-4">
-        <h2 className="font-serif text-2xl">Personal details</h2>
-        <div><label className={label} htmlFor="p-name">Full name</label><input id="p-name" required className={input} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></div>
-        <div><label className={label} htmlFor="p-email">Email</label><input id="p-email" className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div>
-        <div><label className={label} htmlFor="p-phone">Mobile (used to sign in)</label><input id="p-phone" disabled className={`${input} bg-surface text-muted`} value={showPhone(user.phone)} /></div>
-        <button className="btn-primary" disabled={busy || !name.trim()}>{busy ? "Saving…" : "Save details"}</button>
+      <section className="card p-5 md:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-2xl">Profile completeness</h2>
+            <p className="text-sm text-muted">{pct === 100 ? "Your profile is complete. Thank you!" : `Complete your profile to get better product and consultation suggestions.`}</p>
+          </div>
+          <span className="font-serif text-3xl text-green">{pct}%</span>
+        </div>
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-gradient-to-r from-gold to-green transition-all duration-500" style={{ width: `${pct}%` }} /></div>
+        <ul className="mt-3 flex flex-wrap gap-2">{checks.map(([l, ok]) => <li key={l} className={`rounded-full px-3 py-1 text-[11px] ${ok ? "bg-green/10 text-green" : "bg-surface text-muted"}`}>{ok ? "✓" : "○"} {l}</li>)}</ul>
+        {user.memberSince && <p className="mt-4 text-xs text-muted">Member since {new Date(user.memberSince).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</p>}
+      </section>
+
+      <form onSubmit={saveDetails} className="space-y-8">
+        <section className="card space-y-4 p-5 md:p-6">
+          <h2 className="font-serif text-2xl">Personal details</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div><label className={label} htmlFor="p-name">Full name</label><input id="p-name" required className={input} value={d.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" /></div>
+            <div><label className={label} htmlFor="p-email">Email</label><input id="p-email" className={input} type="email" value={d.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" />
+              {user.email && d.email.trim().toLowerCase() === user.email.toLowerCase() && (
+                <div className="mt-2 text-xs">
+                  {user.emailVerified ? <span className="font-semibold text-green">✓ Verified</span> : (
+                    <>
+                      <span className="text-muted">Not verified yet. </span>
+                      {vStep === "idle" && <button type="button" disabled={vBusy} onClick={sendCode} className="font-semibold text-gold underline underline-offset-4">{vBusy ? "Sending…" : "Send me a code"}</button>}
+                    </>
+                  )}
+                  {vStep === "code" && !user.emailVerified && (
+                    <form onSubmit={confirmCode} className="mt-2 flex gap-2">
+                      <input inputMode="numeric" maxLength={6} value={vCode} onChange={(e) => setVCode(e.target.value.replace(/\D/g, ""))} placeholder="6-digit code" aria-label="Verification code" className={`${input} !py-2 tracking-[0.3em]`} />
+                      <button disabled={vBusy || vCode.length !== 6} className="btn-primary !px-4 !py-2 !text-[10px]">Verify</button>
+                    </form>
+                  )}
+                  {vMsg && <p role="status" className={`mt-1.5 ${vMsg.ok ? "text-green" : "text-logo-red"}`}>{vMsg.text}</p>}
+                </div>
+              )}
+              {user.email && d.email.trim().toLowerCase() !== user.email.toLowerCase() && <p className="mt-2 text-xs text-muted">Save your changes, then you can verify the new email.</p>}
+            </div>
+            <div><label className={label} htmlFor="p-dob">Date of birth</label><DatePicker id="p-dob" ariaLabel="Date of birth" className={input} max={new Date().toISOString().slice(0, 10)} value={d.dob} onChange={(v) => set("dob", v)} placeholder="Select your date of birth" /></div>
+            <div>
+              <span className={label}>Gender</span>
+              <div className="flex gap-2">{[["female", "Female"], ["male", "Male"], ["other", "Other"]].map(([v, l]) => <button type="button" key={v} aria-pressed={d.gender === v} onClick={() => set("gender", d.gender === v ? "" : v)} className={`flex-1 rounded-xl border px-3 py-3 text-sm transition-colors ${d.gender === v ? "border-green bg-green text-cream" : "border-line bg-white hover:border-gold"}`}>{l}</button>)}</div>
+            </div>
+            <div><label className={label} htmlFor="p-phone">Mobile (used to sign in)</label><input id="p-phone" disabled className={`${input} bg-surface text-muted`} value={showPhone(user.phone)} /></div>
+            <div><label className={label} htmlFor="p-alt">Alternate phone (optional)</label><input id="p-alt" className={input} type="tel" inputMode="tel" value={d.altPhone} onChange={(e) => set("altPhone", e.target.value)} autoComplete="tel" /></div>
+          </div>
+        </section>
+
+        <section className="card space-y-5 p-5 md:p-6">
+          <div>
+            <h2 className="font-serif text-2xl">Wellness profile</h2>
+            <p className="text-sm text-muted">Optional. It helps our vaidyas and assistant suggest the right products. We never sell your data.</p>
+          </div>
+          <div>
+            <span className={label}>Body type (dosha)</span>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[["vata", "Vata", "Light, dry, restless"], ["pitta", "Pitta", "Warm, sharp, driven"], ["kapha", "Kapha", "Calm, steady, heavy"], ["unsure", "Not sure", "Take the quiz"]].map(([v, l, h]) => (
+                <button type="button" key={v} aria-pressed={d.dosha === v} onClick={() => set("dosha", d.dosha === v ? "" : v)} className={`rounded-xl border p-3 text-left transition-colors ${d.dosha === v ? "border-green bg-green text-cream" : "border-line bg-white hover:border-gold"}`}>
+                  <span className="block font-serif text-lg leading-tight">{l}</span><span className={`text-[11px] ${d.dosha === v ? "text-cream/80" : "text-muted"}`}>{h}</span>
+                </button>
+              ))}
+            </div>
+            {(d.dosha === "unsure" || !d.dosha) && <Link href="/dosha-quiz" className="mt-2 inline-block text-xs font-semibold uppercase tracking-[0.18em] text-gold">Take the dosha quiz →</Link>}
+          </div>
+          <div>
+            <span className={label}>Health interests</span>
+            <div className="flex flex-wrap gap-2">
+              {["Digestion", "Immunity", "Hair care", "Skin care", "Weight", "Stress & sleep", "Joint health", "Diabetes care", "Women's health", "Energy"].map((c) => (
+                <button type="button" key={c} aria-pressed={d.healthConcerns.includes(c)} onClick={() => toggleConcern(c)} className={`rounded-full border px-3.5 py-1.5 text-xs transition-colors ${d.healthConcerns.includes(c) ? "border-green bg-green text-cream" : "border-line bg-white hover:border-gold"}`}>{c}</button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className={label} htmlFor="p-allergies">Allergies or medical conditions</label>
+            <textarea id="p-allergies" rows={3} maxLength={400} className={input} placeholder="For example: allergic to nuts, taking blood pressure medicine" value={d.allergies} onChange={(e) => set("allergies", e.target.value)} />
+            <p className="mt-1 text-right text-[11px] text-muted">{d.allergies.length}/400</p>
+          </div>
+        </section>
+
+        <section className="card space-y-3 p-5 md:p-6">
+          <h2 className="font-serif text-2xl">Communication preferences</h2>
+          {([["emailUpdates", "Email updates", "Order and appointment updates, offers and health tips by email"]] as const).map(([k, l, h]) => (
+            <label key={k} className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-line bg-white px-4 py-3">
+              <span><span className="block text-sm font-medium">{l}</span><span className="text-xs text-muted">{h}</span></span>
+              <input type="checkbox" role="switch" checked={d[k]} onChange={(e) => set(k, e.target.checked)} className="size-5 accent-[#1F3D2B]" />
+            </label>
+          ))}
+        </section>
+
+        <div className="flex items-center gap-4">
+          <button className="btn-primary" disabled={busy || !d.name.trim()}>{busy ? "Saving…" : "Save changes"}</button>
+        </div>
       </form>
 
       <div>
@@ -161,11 +272,6 @@ export default function ProfileView({ token }: { token: string }) {
 
       {msg && <p role="status" className={`text-sm ${msg.ok ? "text-green" : "text-logo-red"}`}>{msg.text}</p>}
 
-      <div className="flex flex-wrap gap-3 border-t border-line pt-8">
-        <Link href="/orders" className="btn-secondary">My orders</Link>
-        <Link href="/wishlist" className="btn-secondary">Wishlist</Link>
-        <button className="btn-secondary" onClick={() => dispatch(signOut())}>Sign out</button>
-      </div>
     </div>
   );
 }

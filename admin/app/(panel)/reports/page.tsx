@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import DatePicker from "@/components/DatePicker";
 import { useAuth } from "@/components/AuthProvider";
 import { Notice, PageHeader, Table } from "@/components/ui";
 import { api, rupees } from "@/lib/api";
@@ -17,8 +18,8 @@ export default function ReportsPage() {
   return (
     <>
       <PageHeader title="Reports" label="Sales">
-        <input className="input !w-40" type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} />
-        <input className="input !w-40" type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} />
+        <div className="w-48"><DatePicker className="input" ariaLabel="From date" value={from} max={to} onChange={setFrom} clearable={false} /></div>
+        <div className="w-48"><DatePicker className="input" ariaLabel="To date" value={to} min={from} onChange={setTo} clearable={false} /></div>
         <button className="btn btn-primary" onClick={run}>Run</button>
         <button className="btn btn-secondary" onClick={async () => { const b = await api<Blob>(`/admin/reports/sales?${qs}&format=csv`, { token, raw: true }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "sales-report.csv"; a.click(); }}>Export CSV</button>
       </PageHeader>

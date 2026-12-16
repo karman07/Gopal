@@ -1,3 +1,4 @@
+import SmartImg from "@/components/ui/SmartImg";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -31,7 +32,7 @@ async function Detail({ params }: { params: PageProps<"/diseases/[slug]">["param
             {d.concern && <Link href={`/products?concern=${d.concern.slug}`} className="btn-secondary">Shop {d.concern.name}</Link>}
           </div>
         </div>
-        {d.image && <div className="aspect-[4/3] overflow-hidden rounded-3xl bg-surface"><img src={imgUrl(d.image)} alt={d.name} className="size-full object-cover" /></div>}
+        {d.image && <div className="aspect-[4/3] overflow-hidden rounded-3xl bg-surface"><SmartImg src={imgUrl(d.image)} alt={d.name} className="size-full object-cover" /></div>}
       </div>
 
       <div className="mt-12 grid gap-6 md:grid-cols-2">

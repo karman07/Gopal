@@ -1,4 +1,5 @@
 "use client";
+import SmartImg from "@/components/ui/SmartImg";
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -46,7 +47,7 @@ export default function DiseaseDirectory({ diseases }: { diseases: Disease[] }) 
             {items.map((d) => (
               <li key={d._id}>
                 <Link href={`/diseases/${d.slug}`} className="group flex h-full gap-4 rounded-2xl border border-line bg-white p-3 transition-shadow hover:shadow-lg">
-                  <span className="size-20 shrink-0 overflow-hidden rounded-xl bg-surface">{d.image && <img src={imgUrl(d.image)} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-105" />}</span>
+                  <span className="size-20 shrink-0 overflow-hidden rounded-xl bg-surface">{d.image && <SmartImg src={imgUrl(d.image)} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-105" />}</span>
                   <span className="min-w-0 py-1">
                     <span className="block font-serif text-xl leading-tight">{d.name}</span>
                     {d.concern && <span className="mt-0.5 block text-[10px] uppercase tracking-[0.18em] text-gold">{d.concern.name}</span>}

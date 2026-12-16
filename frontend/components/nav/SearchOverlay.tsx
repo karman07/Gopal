@@ -1,8 +1,10 @@
 "use client";
+import SmartImg from "@/components/ui/SmartImg";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { track } from "@/lib/track";
 import Icon from "@/components/Icon";
 import { api } from "@/lib/client";
 import { imgUrl, rupees, type Product } from "@/lib/types";
@@ -33,7 +35,7 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
     const ctl = new AbortController();
     const t = setTimeout(() => {
       api<{ items: Product[] }>(`/products?q=${encodeURIComponent(term)}&limit=6`)
-        .then((r) => { if (!ctl.signal.aborted) setItems(r.items); })
+        .then((r) => { if (!ctl.signal.aborted) { setItems(r.items); track({ type: "search", name: term, meta: { results: r.items.length } }); } })
         .catch(() => setItems([]))
         .finally(() => !ctl.signal.aborted && setBusy(false));
     }, 250);
@@ -71,7 +73,7 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
                         <li key={p._id}>
                           <Link href={`/products/${p.slug}`} onClick={onClose} className="flex items-center gap-4 rounded-xl p-2 transition-colors hover:bg-surface">
                             <span className="size-16 shrink-0 overflow-hidden rounded-lg bg-surface">
-                              {p.images?.[0] && <img src={imgUrl(p.images[0])} alt="" className="size-full object-cover" />}
+                              {p.images?.[0] && <SmartImg src={imgUrl(p.images[0])} alt="" className="size-full object-cover" />}
                             </span>
                             <span className="min-w-0">
                               <span className="block truncate font-serif text-lg">{p.name}</span>

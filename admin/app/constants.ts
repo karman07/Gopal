@@ -30,6 +30,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   { title: "Sales", items: [
     { href: "/orders", label: "Orders", perm: "orders", icon: "orders" },
     { href: "/customers", label: "Customers", perm: "customers", icon: "customers" },
+    { href: "/messages", label: "Messages", perm: "customers", icon: "customers" },
     { href: "/coupons", label: "Coupons", perm: "coupons", icon: "coupons" },
     { href: "/reviews", label: "Reviews", perm: "reviews", icon: "reviews" },
   ] },
@@ -49,7 +50,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     { href: "/about", label: "About page", perm: "settings", icon: "blog" },
     { href: "/blog", label: "Blog", perm: "blog", icon: "blog" },
   ] },
-  { title: "Insights", items: [{ href: "/reports", label: "Reports", perm: "reports", icon: "reports" }] },
+  { title: "Insights", items: [{ href: "/analytics", label: "Analytics", perm: "reports", icon: "dashboard" }, { href: "/reports", label: "Reports", perm: "reports", icon: "reports" }] },
   { title: "Admin", items: [
     { href: "/settings", label: "Settings", perm: "settings", icon: "settings" },
     { href: "/audit", label: "Audit log", perm: "audit", icon: "audit" },

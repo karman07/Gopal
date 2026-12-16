@@ -1,3 +1,4 @@
+import SmartImg from "@/components/ui/SmartImg";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -67,7 +68,7 @@ async function Detail({ params }: { params: PageProps<"/products/[slug]">["param
                   {r.text && <p className="mt-1 text-sm font-light">{r.text}</p>}
                   {!!r.images?.length && (
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {r.images.map((u) => <a key={u} href={imgUrl(u)} target="_blank" rel="noreferrer" aria-label="Open review photo"><img src={imgUrl(u)} alt="Customer photo" loading="lazy" className="size-20 rounded-lg border border-line object-cover" /></a>)}
+                      {r.images.map((u) => <a key={u} href={imgUrl(u)} target="_blank" rel="noreferrer" aria-label="Open review photo"><SmartImg src={imgUrl(u)} alt="Customer photo" loading="lazy" className="size-20 rounded-lg border border-line object-cover" /></a>)}
                     </div>
                   )}
                   <p className="mt-1 text-[11px] uppercase tracking-[0.15em] text-muted">{r.name}{r.verified !== false && <span className="ml-2 text-green">✓ Verified buyer</span>}</p>

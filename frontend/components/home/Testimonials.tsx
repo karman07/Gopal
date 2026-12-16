@@ -1,3 +1,4 @@
+import SmartImg from "@/components/ui/SmartImg";
 import { Suspense } from "react";
 import { API_BASE_URL } from "@/app/constants";
 import { imgUrl } from "@/lib/types";
@@ -23,7 +24,7 @@ async function List({ eyebrow, title }: { eyebrow: string; title: string }) {
               <p className="mt-3 font-serif text-xl font-light leading-snug">“{r.text}”</p>
               <div className="mt-5 flex items-center gap-3">
                 {imgUrl(r.avatar || r.user?.avatar)
-                  ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={imgUrl(r.avatar || r.user?.avatar)} alt="" loading="lazy" className="size-11 shrink-0 rounded-full border border-line object-cover" />
+                  ? /* eslint-disable-next-line @next/next/no-img-element */ <SmartImg src={imgUrl(r.avatar || r.user?.avatar)} alt="" loading="lazy" className="size-11 shrink-0 rounded-full border border-line object-cover" />
                   : <span className="grid size-11 shrink-0 place-items-center rounded-full bg-green font-serif text-lg text-cream">{r.name?.[0]?.toUpperCase()}</span>}
                 <p className="min-w-0 text-[11px] uppercase tracking-[0.18em] text-muted"><b className="block truncate font-semibold text-green">{r.name}</b>{r.product ? <span className="block truncate">{r.product.name}</span> : null}</p>
               </div>

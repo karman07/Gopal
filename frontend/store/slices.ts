@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 export interface CartItem { productId: string; slug: string; name: string; image?: string; packLabel: string; price: number; mrp?: number; qty: number; maxQty: number }
-export interface User { id: string; phone?: string; name?: string; email?: string; avatar?: string; role: string; addresses?: unknown[]; isNew?: boolean }
+export interface User { id: string; phone?: string; name?: string; email?: string; avatar?: string; role: string; addresses?: unknown[]; isNew?: boolean; emailVerified?: boolean; dob?: string; gender?: string; altPhone?: string; dosha?: string; healthConcerns?: string[]; allergies?: string; emailUpdates?: boolean; memberSince?: string }
 
 const key = (i: { productId: string; packLabel: string }) => `${i.productId}:${i.packLabel}`;
 

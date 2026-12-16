@@ -6,6 +6,7 @@ import PDFDocument from 'pdfkit';
 import { z } from 'zod';
 import { AdminGuard, Perm } from '../common/guards.js';
 import { ORDER_STATUSES } from '../common/models.js';
+import { MailService } from '../common/mail.service.js';
 import { SettingsService } from '../common/settings.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 
@@ -26,6 +27,7 @@ export class AdminOrdersController {
     @InjectModel('Order') private readonly orders: Model<any>,
     private readonly service: OrdersService,
     private readonly settings: SettingsService,
+    private readonly mail: MailService,
   ) {}
 
   @Get()
@@ -53,9 +55,10 @@ export class AdminOrdersController {
     const order = await this.orders.findById(id);
     if (!order) throw new NotFoundException();
     if (['cancelled', 'refunded'].includes(order.status)) throw new BadRequestException('Order is closed');
+    const before = { status: order.status, carrier: order.tracking?.carrier, number: order.tracking?.number };
     if (body.status) {
       if (FLOW.indexOf(body.status) < FLOW.indexOf(order.status)) throw new BadRequestException('Cannot move an order backwards');
-      if (order.status === 'pending_payment' && order.paymentMode === 'razorpay' && order.payment.status !== 'paid') {
+      if (order.status === 'pending_payment' && order.payment.status !== 'paid') {
         throw new BadRequestException('Payment has not been received yet');
       }
       order.status = body.status;
@@ -63,7 +66,9 @@ export class AdminOrdersController {
     }
     if (body.carrier !== undefined) order.tracking.carrier = body.carrier;
     if (body.trackingNumber !== undefined) order.tracking.number = body.trackingNumber;
-    return order.save();
+    const saved = await order.save();
+    void this.mail.orderStatusChanged(saved, before); // customer is told about every stage change
+    return saved;
   }
 
   @Post(':id/cancel')

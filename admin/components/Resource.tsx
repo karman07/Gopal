@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "./AuthProvider";
+import DatePicker from "./DatePicker";
 import { ImageUpload, PackEditor } from "./fields";
 import Icon from "./Icon";
 import { IconButton, Modal, Notice, PageHeader, Table } from "./ui";
@@ -61,7 +62,8 @@ function FieldInput({ f, value, onChange, refs }: { f: Field; value: any; onChan
     case "image": return <ImageUpload value={value} onChange={onChange} />;
     case "images": return <ImageUpload value={value} onChange={onChange} multiple />;
     case "packs": return <PackEditor value={value ?? []} onChange={onChange} />;
-    default: return <input id={id} className="input" type={f.type === "date" ? "date" : f.type} value={value ?? ""} required={f.required} autoComplete={f.type === "password" ? "new-password" : undefined} onChange={(e) => onChange(e.target.value)} />;
+    case "date": return <DatePicker id={id} className="input" ariaLabel={f.label} value={value ?? ""} onChange={onChange} required={f.required} />;
+    default: return <input id={id} className="input" type={f.type} value={value ?? ""} required={f.required} autoComplete={f.type === "password" ? "new-password" : undefined} onChange={(e) => onChange(e.target.value)} />;
   }
 }
 

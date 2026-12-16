@@ -7,16 +7,18 @@ import ProductImage from "@/components/shop/ProductImage";
 import { rupees } from "@/lib/types";
 import { api } from "@/lib/client";
 import { selectSubtotal, useAppDispatch, useAppSelector } from "@/store/hooks";
+import { track } from "@/lib/track";
 import { clearCart, openAuth, updateUser } from "@/store/slices";
 
 interface Quote { subtotal: number; discount: number; delivery: number; distanceKm?: number | null; total: number }
-declare global { interface Window { Razorpay?: new (o: Record<string, unknown>) => { open(): void } } }
+type CashfreeInstance = { checkout(o: { paymentSessionId: string; redirectTarget?: string }): Promise<{ error?: { message?: string }; paymentDetails?: unknown; redirect?: boolean }> };
+declare global { interface Window { Cashfree?: (o: { mode: "production" | "sandbox" }) => CashfreeInstance } }
 
-function loadRazorpay() {
+function loadCashfree() {
   return new Promise<boolean>((resolve) => {
-    if (window.Razorpay) return resolve(true);
+    if (window.Cashfree) return resolve(true);
     const s = document.createElement("script");
-    s.src = "https://checkout.razorpay.com/v1/checkout.js";
+    s.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
     s.onload = () => resolve(true);
     s.onerror = () => resolve(false);
     document.body.appendChild(s);
@@ -64,6 +66,7 @@ export default function Checkout() {
     try {
       const q = await api<Quote>("/cart/quote", { body: { items: lines, pincode, couponCode: coupon } });
       setApplied(coupon.toUpperCase()); setQuote(q);
+      track({ type: "event", name: "coupon_applied" });
       setCouponMsg(`Coupon applied. You save ${rupees(q.discount)}.`);
     } catch (e) { setApplied(""); setCouponMsg((e as Error).message); }
   }
@@ -71,25 +74,20 @@ export default function Checkout() {
   async function pay(e: React.FormEvent) {
     e.preventDefault();
     if (!token) return void dispatch(openAuth());
+    track({ type: "event", name: "payment_started" });
     setBusy(true); setError("");
     try {
-      const res = await api<{ order: { _id: string; number: string }; payment?: { keyId: string; razorpayOrderId: string; amount: number; currency: string }}>("/orders", {
+      const res = await api<{ order: { _id: string; number: string }; payment: { sessionId: string; mode: "production" | "sandbox" } }>("/orders", {
         token, body: { items: lines, couponCode: applied || undefined, address: { ...form, line2: form.line2 || undefined } },
       });
       dispatch(updateUser({ ...user!, name: form.name, email: form.email }));
-      const done = () => { dispatch(clearCart()); router.push(`/order-success/${res.order._id}`); };
-      if (!res.payment) return done();
-      if (!(await loadRazorpay()) || !window.Razorpay) throw new Error("Could not load the payment window. Please try again.");
-      new window.Razorpay({
-        key: res.payment.keyId, order_id: res.payment.razorpayOrderId, amount: res.payment.amount, currency: res.payment.currency,
-        name: "Gopal Ayurvedic Center", description: `Order ${res.order.number}`,
-        prefill: { name: form.name, email: form.email, contact: form.phone },
-        handler: async (r: Record<string, string>) => {
-          try { await api(`/orders/${res.order._id}/verify-payment`, { token, body: r }); } catch { /* webhook will confirm */ }
-          done();
-        },
-        modal: { ondismiss: () => setBusy(false) },
-      }).open();
+      if (!(await loadCashfree()) || !window.Cashfree) throw new Error("Could not load the payment window. Please try again.");
+      const result = await window.Cashfree({ mode: res.payment.mode }).checkout({ paymentSessionId: res.payment.sessionId, redirectTarget: "_modal" });
+      // ask the server whether it was really paid; it checks with Cashfree directly
+      const o = await api<{ payment?: { status: string } }>(`/orders/${res.order._id}/verify-payment`, { token, body: {} }).catch(() => null);
+      if (o?.payment?.status === "paid") { dispatch(clearCart()); router.push(`/order-success/${res.order._id}`); return; }
+      setBusy(false);
+      setError(result?.error?.message ? `Payment was not completed: ${result.error.message}` : "Payment was not completed. You can try again from My orders or place the order again.");
     } catch (err) { setError((err as Error).message); setBusy(false); }
   }
 

@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 
 export const DEFAULTS: Record<string, any> = {
-  store: { name: 'Gopal Ayurvedic Center', address: '', phone: '', whatsapp: '', email: '', timings: '', mapEmbedUrl: '' },
+  store: { name: 'Gopal Ayurvedic Center', address: '', phone: '', email: '', timings: '', mapEmbedUrl: '' },
   licences: { ayush: '', gmp: '', fssai: '' },
   gst: { number: '', ratePercent: 0 },
   // mode 'distance': charge by road distance from originPincode to the customer's pincode (tiers).
@@ -26,7 +26,9 @@ export const DEFAULTS: Record<string, any> = {
   socials: { instagram: '', facebook: '', youtube: '' },
   policies: { privacy: '', terms: '', refund: '', cancellation: '', shipping: '' },
   about: {},
-  integrations: { smtpHost: '', smtpPort: 587, smtpUser: '', whatsappNumber: '' },
+  // AI usage: per-customer chat limits and the rates used to turn tokens into money. Rates are USD per 1 million tokens.
+  ai: { chatPerHour: 8, chatPerDay: 25, usdToInr: 88, prices: {} },
+  integrations: { smtpHost: '', smtpPort: 587, smtpUser: '' },
 };
 
 export const PUBLIC_KEYS = ['store', 'licences', 'gst', 'homepage', 'socials', 'policies', 'about'];
@@ -37,7 +39,10 @@ export class SettingsService {
 
   async get<T = any>(key: string): Promise<T> {
     const doc = await this.model.findOne({ key }).lean();
-    return { ...(DEFAULTS[key] ?? {}), ...((doc?.value as object) ?? {}) } as T;
+    const merged: Record<string, unknown> = { ...(DEFAULTS[key] ?? {}), ...((doc?.value as object) ?? {}) };
+    // retired fields from older saved settings are never exposed or written back
+    for (const k of Object.keys(merged)) if (/^whats?app/i.test(k)) delete merged[k];
+    return merged as T;
   }
 
   async set(key: string, value: any) {

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { AuthGuard } from '../common/guards.js';
@@ -18,7 +18,6 @@ const checkout = z.object({
     pincode: z.string().regex(/^\d{6}$/),
   }),
 });
-const verify = z.object({ razorpay_order_id: z.string(), razorpay_payment_id: z.string(), razorpay_signature: z.string() });
 
 @Controller()
 export class OrdersController {
@@ -45,16 +44,14 @@ export class OrdersController {
     return o;
   }
 
+  /** Called after the payment window closes or the customer returns: asks Cashfree whether it was paid. */
   @UseGuards(AuthGuard)
   @Post('orders/:id/verify-payment')
   @HttpCode(200)
-  async verifyPayment(@Req() req: any, @Param('id') id: string, @Body({ schema: verify }) body: z.infer<typeof verify>) {
-    const order = await this.orders.orders.findOne({ _id: id, user: req.user.sub }).lean();
-    if (!order || order.payment?.razorpayOrderId !== body.razorpay_order_id) throw new NotFoundException();
-    if (!this.orders.verifySignature(body.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature)) {
-      throw new BadRequestException('Payment signature mismatch');
-    }
-    return this.orders.markPaid(body.razorpay_order_id, body.razorpay_payment_id);
+  async verifyPayment(@Req() req: any, @Param('id') id: string) {
+    const order = await this.orders.orders.findOne({ _id: id, user: req.user.sub });
+    if (!order) throw new NotFoundException();
+    return this.orders.syncPayment(order);
   }
 
   @UseGuards(AuthGuard)
@@ -64,15 +61,15 @@ export class OrdersController {
     return this.orders.cancel(id, { userId: req.user.sub });
   }
 
-  /** Razorpay webhook: verifies the HMAC of the raw body, then marks the order paid (idempotent). */
-  @Post('payments/razorpay/webhook')
+  /** Cashfree webhook: checks the signature, then re-confirms with Cashfree before marking the order paid (idempotent). */
+  @Post('payments/cashfree/webhook')
   @HttpCode(200)
   async webhook(@Req() req: any, @Body() body: any) {
-    const sig = req.headers['x-razorpay-signature'] as string;
-    if (!req.rawBody || !sig || !this.orders.verifyWebhook(req.rawBody, sig)) throw new UnauthorizedException();
-    const payment = body?.payload?.payment?.entity;
-    if ((body.event === 'payment.captured' || body.event === 'order.paid') && payment?.order_id) {
-      await this.orders.markPaid(payment.order_id, payment.id);
+    if (!req.rawBody || !this.orders.verifyWebhook(req.rawBody, req.headers['x-webhook-signature'] as string, req.headers['x-webhook-timestamp'] as string)) throw new UnauthorizedException();
+    const cfOrderId = body?.data?.order?.order_id;
+    if (body?.type === 'PAYMENT_SUCCESS_WEBHOOK' && cfOrderId) {
+      const order = await this.orders.orders.findOne({ 'payment.cashfreeOrderId': cfOrderId });
+      if (order) await this.orders.syncPayment(order);
     }
     return { ok: true };
   }

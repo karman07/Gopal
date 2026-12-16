@@ -8,6 +8,9 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import BottomNav from "@/components/BottomNav";
 import SmoothScroll from "@/components/SmoothScroll";
+import PageProgress from "@/components/PageProgress";
+import AnalyticsTracker from "@/components/AnalyticsTracker";
+import ScrollKeeper from "@/components/ScrollKeeper";
 import Providers from "@/store/Providers";
 import CartDrawer from "@/components/shop/CartDrawer";
 import AuthModal from "@/components/account/AuthModal";
@@ -51,6 +54,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={<AnnouncementBarStatic />}>
         <Providers>
           <SmoothScroll />
+          <PageProgress />
+          <AnalyticsTracker />
+          <ScrollKeeper />
           <Suspense fallback={<AnnouncementBarStatic />}><AnnouncementBar /></Suspense>
           <Navbar />
           <main className="flex-1">{children}</main>

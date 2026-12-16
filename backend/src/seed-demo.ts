@@ -27,7 +27,6 @@ await setSetting('store', {
   name: 'Gopal Ayurvedic Center',
   address: '14, Herbal Lane, Chandni Chowk, New Delhi 110006',
   phone: '+91 98765 43210',
-  whatsapp: '919876543210',
   email: 'hello@gopal-ayurveda.example',
   timings: 'Mon to Sat, 10:00 am to 7:00 pm',
 });
@@ -137,7 +136,7 @@ if (!(await Order.exists({ number: /^GP-D/ }))) {
     await Order.create({
       number: `GP-D${1001 + i}`, user: u._id, items, subtotal, discount: 0, delivery, total: subtotal + delivery,
       address: { name: a.name, phone: a.phone, email: u.email, line1: a.line1, city: a.city, state: a.state, pincode: a.pincode },
-      status, paymentMode: 'whatsapp', payment: { status: ['placed', 'cancelled'].includes(status) ? 'unpaid' : 'paid' },
+      status, paymentMode: 'cashfree', payment: { status: ['placed', 'cancelled'].includes(status) ? 'unpaid' : 'paid' },
       tracking: ['shipped', 'delivered'].includes(status) ? { carrier: 'Demo Courier', number: `DC${900000 + i}` } : undefined,
       timeline: [{ status: 'placed', at }, ...(status !== 'placed' ? [{ status, at: new Date(at.getTime() + 36e5 * 20) }] : [])],
       createdAt: at, updatedAt: at,

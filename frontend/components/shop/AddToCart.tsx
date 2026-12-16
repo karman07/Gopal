@@ -1,4 +1,5 @@
 "use client";
+import { track } from "@/lib/track";
 
 import type { Pack, Product } from "@/lib/types";
 import { imgUrl } from "@/lib/types";
@@ -24,6 +25,7 @@ export default function AddToCart({ product, pack, compact = false, openDrawer =
         className={`btn-primary ${base}`}
         onClick={() => {
           dispatch(addItem(lineFor(product, pack)));
+          track({ type: "add_to_cart", name: product.name });
           if (openDrawer) dispatch(openCart());
         }}
       >

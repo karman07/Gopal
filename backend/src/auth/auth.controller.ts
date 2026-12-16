@@ -10,6 +10,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Model } from 'mongoose';
 import { z } from 'zod';
 import { AuthGuard } from '../common/guards.js';
+import { MailService } from '../common/mail.service.js';
 import { randomCode, sha256, verifyPassword } from '../common/security.js';
 
 // Indian numbers are stored as 10 digits (as before); other countries as +<country code><number>.
@@ -35,6 +36,13 @@ const profileSchema = z.object({
   email: z.email().optional(),
   avatar: z.string().regex(/^\/uploads\/avatar-[\w-]+\.webp$/).nullable().optional(),
   addresses: z.array(addressSchema).max(10).optional(),
+  dob: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal('')]).optional(),
+  gender: z.enum(['female', 'male', 'other', '']).optional(),
+  altPhone: z.union([z.string().trim().regex(/^[+\d][\d\s-]{7,16}$/, 'Enter a valid phone number'), z.literal('')]).optional(),
+  dosha: z.enum(['vata', 'pitta', 'kapha', 'unsure', '']).optional(),
+  healthConcerns: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
+  allergies: z.string().trim().max(400).optional(),
+  emailUpdates: z.boolean().optional(),
 });
 const AVATAR_DIR = join(process.cwd(), 'uploads');
 
@@ -48,6 +56,7 @@ export class AuthController {
     private readonly jwt: JwtService,
     @InjectModel('User') private readonly users: Model<any>,
     @InjectModel('Otp') private readonly otps: Model<any>,
+    private readonly mail: MailService,
   ) {}
 
   /**
@@ -139,7 +148,50 @@ export class AuthController {
   @UseGuards(AuthGuard)
   @Patch('me')
   async updateMe(@Req() req: any, @Body({ schema: profileSchema }) body: z.infer<typeof profileSchema>) {
-    return this.publicUser(await this.users.findByIdAndUpdate(req.user.sub, { $set: body }, { returnDocument: 'after' }));
+    const before: any = await this.users.findById(req.user.sub).select('email').lean();
+    const set: Record<string, unknown> = { ...body };
+    // a changed email is unverified until the customer confirms it again
+    if (body.email && body.email.toLowerCase() !== (before?.email ?? '')) { set.emailVerified = false; set.emailCodeExpires = undefined; }
+    return this.publicUser(await this.users.findByIdAndUpdate(req.user.sub, { $set: set }, { returnDocument: 'after' }));
+  }
+
+  /** Emails a 6-digit code to the address on the account. */
+  @UseGuards(AuthGuard)
+  @Throttle({ default: { limit: 4, ttl: 10 * 60 * 1000 } })
+  @Post('me/email/send-code')
+  @HttpCode(200)
+  async sendEmailCode(@Req() req: any) {
+    const user: any = await this.users.findById(req.user.sub);
+    if (!user?.email) throw new BadRequestException('Add your email address first, then save it.');
+    if (user.emailVerified) return { verified: true };
+    const code = randomCode(6);
+    user.emailCodeHash = sha256(`${user.email}:${code}`);
+    user.emailCodeExpires = new Date(Date.now() + 10 * 60 * 1000);
+    user.emailCodeAttempts = 0;
+    await user.save();
+    const ok = await this.mail.emailVerification(user.email, user.name, code);
+    if (!ok) throw new BadRequestException('We could not send the email right now. Please try again in a little while.');
+    return { sent: true };
+  }
+
+  @UseGuards(AuthGuard)
+  @Throttle({ default: { limit: 10, ttl: 10 * 60 * 1000 } })
+  @Post('me/email/verify')
+  @HttpCode(200)
+  async verifyEmailCode(@Req() req: any, @Body({ schema: z.object({ code: z.string().length(6) }) }) body: { code: string }) {
+    const user: any = await this.users.findById(req.user.sub).select('+emailCodeHash');
+    if (!user?.email || !user.emailCodeHash || !user.emailCodeExpires || user.emailCodeExpires < new Date()) throw new BadRequestException('That code has expired. Please ask for a new one.');
+    if ((user.emailCodeAttempts ?? 0) >= 5) throw new BadRequestException('Too many wrong tries. Please ask for a new code.');
+    if (user.emailCodeHash !== sha256(`${user.email}:${body.code}`)) {
+      user.emailCodeAttempts = (user.emailCodeAttempts ?? 0) + 1;
+      await user.save();
+      throw new BadRequestException('That code is not correct.');
+    }
+    user.emailVerified = true;
+    user.emailCodeHash = undefined;
+    user.emailCodeExpires = undefined;
+    await user.save();
+    return this.publicUser(user);
   }
 
   /** Profile picture: any signed-in user. Re-encoded as a 400px WebP square. */
@@ -175,6 +227,6 @@ export class AuthController {
   }
 
   private publicUser(u: any) {
-    return { id: String(u._id), phone: u.phone, name: u.name, email: u.email, avatar: u.avatar, phoneVerified: u.phoneVerified !== false, role: u.role, addresses: u.addresses ?? [], isNew: !u.name };
+    return { id: String(u._id), phone: u.phone, name: u.name, email: u.email, avatar: u.avatar, phoneVerified: u.phoneVerified !== false, role: u.role, addresses: u.addresses ?? [], isNew: !u.name, emailVerified: !!u.emailVerified, dob: u.dob ?? '', gender: u.gender ?? '', altPhone: u.altPhone ?? '', dosha: u.dosha ?? '', healthConcerns: u.healthConcerns ?? [], allergies: u.allergies ?? '', emailUpdates: u.emailUpdates !== false, memberSince: u.createdAt };
   }
 }

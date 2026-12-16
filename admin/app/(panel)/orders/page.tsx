@@ -36,7 +36,7 @@ export default function OrdersPage() {
               <td className="td font-medium">{o.number}</td>
               <td className="td">{o.address?.name}<span className="block text-xs text-muted">{o.address?.phone}</span></td>
               <td className="td">{rupees(o.total)}</td>
-              <td className="td"><Badge tone={o.payment?.status === "paid" ? "green" : "muted"}>{o.paymentMode !== "razorpay" ? "Email confirm" : o.payment?.status}</Badge></td>
+              <td className="td"><Badge tone={o.payment?.status === "paid" ? "green" : "muted"}>{o.payment?.status ?? "unpaid"}</Badge></td>
               <td className="td"><Badge tone={tone(o.status)}>{o.status.replace("_", " ")}</Badge></td>
               <td className="td text-muted">{fmtDate(o.createdAt)}</td>
               <td className="td text-right"><button className="btn btn-secondary btn-sm" onClick={() => setSel(o)}>Open</button></td>
@@ -81,10 +81,6 @@ function OrderModal({ order, onClose, onChanged }: { order: any; onClose: () => 
           {!closed && NEXT[order.status] && (
             <button className="btn btn-primary" onClick={() => run(() => api(`/admin/orders/${order._id}`, { method: "PATCH", body: { status: NEXT[order.status] }, token }), `Marked ${NEXT[order.status]}`)}>Mark {NEXT[order.status]}</button>
           )}
-          {!closed && order.status === "pending_payment" && order.paymentMode !== "razorpay" && (
-            <button className="btn btn-primary" onClick={() => run(() => api(`/admin/orders/${order._id}`, { method: "PATCH", body: { status: "packed" }, token }), "Marked packed")}>Mark packed</button>
-          )}
-
           {!closed && (
             <div className="mt-5 grid grid-cols-2 gap-2">
               <div><label className="label" htmlFor="carrier">Carrier</label><input id="carrier" className="input" value={carrier} onChange={(e) => setCarrier(e.target.value)} /></div>

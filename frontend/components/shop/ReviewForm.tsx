@@ -1,4 +1,5 @@
 "use client";
+import SmartImg from "@/components/ui/SmartImg";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE_URL } from "@/app/constants";
@@ -43,7 +44,7 @@ export default function ReviewForm({ productId, slug }: { productId: string; slu
         <p className="text-xs uppercase tracking-[0.18em] text-muted">Your review · {mine.status === "approved" ? "Published" : mine.status === "hidden" ? "Hidden" : "Awaiting approval"}</p>
         <div className="text-gold">{"★".repeat(mine.rating)}<span className="text-line">{"★".repeat(5 - mine.rating)}</span></div>
         {mine.text && <p className="text-sm">{mine.text}</p>}
-        {!!mine.images?.length && <div className="flex flex-wrap gap-2">{mine.images.map((u) => <img key={u} src={imgUrl(u)} alt="Your photo" className="size-16 rounded-lg border border-line object-cover" />)}</div>}
+        {!!mine.images?.length && <div className="flex flex-wrap gap-2">{mine.images.map((u) => <SmartImg key={u} src={imgUrl(u)} alt="Your photo" className="size-16 rounded-lg border border-line object-cover" />)}</div>}
         <div className="flex gap-3"><button className="btn-secondary" onClick={() => { setEditing(true); setMsg(""); }}>Edit review</button>
           <button className="text-xs text-logo-red underline" onClick={async () => { if (!confirm("Delete your review?")) return; try { await api(`/reviews/${mine._id}`, { method: "DELETE", token }); setText(""); setImages([]); setRating(5); load(); } catch (e) { setMsg((e as Error).message); } }}>Delete</button></div>
         {msg && <p className="text-sm text-muted">{msg}</p>}
@@ -89,7 +90,7 @@ export default function ReviewForm({ productId, slug }: { productId: string; slu
         <div className="flex flex-wrap gap-2">
           {images.map((u) => (
             <span key={u} className="relative">
-              <img src={imgUrl(u)} alt="Review photo" className="size-16 rounded-lg border border-line object-cover" />
+              <SmartImg src={imgUrl(u)} alt="Review photo" className="size-16 rounded-lg border border-line object-cover" />
               <button type="button" aria-label="Remove photo" onClick={() => setImages((s) => s.filter((x) => x !== u))} className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-green text-[11px] text-cream">×</button>
             </span>
           ))}

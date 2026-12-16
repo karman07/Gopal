@@ -1,15 +1,19 @@
 "use client";
+import SmartImg from "@/components/ui/SmartImg";
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
+import { sessionId, track } from "@/lib/track";
 import { imgUrl, rupees } from "@/lib/types";
+import { openAuth } from "@/store/slices";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { ArrowIcon, AssistantAvatar, BagIcon, ChatBubbleIcon, CloseIcon, LeafIcon, MinimizeIcon, RefreshIcon, SendIcon, SparkIcon, StethoscopeIcon, TruckIcon } from "./ChatIcons";
 
 interface Card { name: string; slug: string; price: number; image?: string; category?: string }
-interface Msg { id: number; from: "me" | "bot"; text: string; products?: Card[] }
+interface Msg { id: number; from: "me" | "bot"; text: string; products?: Card[]; links?: { label: string; href: string }[] }
 
-const WELCOME: Msg = { id: 0, from: "bot", text: "Namaste! 🙏 I'm your Gopal assistant. Ask me about our products, ingredients or what suits you. I only share what's in our catalogue and cannot give medical advice." };
+const WELCOME: Msg = { id: 0, from: "bot", text: "Hello! 🙏 I'm your Gopal assistant. Ask me about our products, booking a consultation, your orders or your appointments. I only share what we actually have and cannot give medical advice." };
 const ASKS = [
   { label: "Digestion care", icon: <LeafIcon />, q: "Something for digestion" },
   { label: "Boost immunity", icon: <SparkIcon />, q: "Products for immunity" },
@@ -22,9 +26,12 @@ const LINKS = [
 
 /** Floating assistant. Answers come from the live catalogue; it gives no medical advice. */
 export default function ChatWidget() {
+  const dispatch = useAppDispatch();
+  const token = useAppSelector((s) => s.auth.token);
   const [open, setOpen] = useState(false);
   const [tip, setTip] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [left, setLeft] = useState<{ hour: number; day: number } | null>(null);
   const [text, setText] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([WELCOME]);
   const [unread, setUnread] = useState(true);
@@ -34,7 +41,7 @@ export default function ChatWidget() {
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [msgs, busy, open]);
   useEffect(() => {
-    if (open) { setUnread(false); setTip(false); input.current?.focus(); return; }
+    if (open) { track({ type: "chat_open" }); setUnread(false); setTip(false); input.current?.focus(); return; }
     const a = setTimeout(() => setTip(true), 5000), b = setTimeout(() => setTip(false), 14000);
     return () => { clearTimeout(a); clearTimeout(b); };
   }, [open]);
@@ -47,16 +54,22 @@ export default function ChatWidget() {
 
   const ask = useCallback(async (q: string) => {
     q = q.trim();
+    if (!token) { dispatch(openAuth()); return; }
     if (!q || busy) return;
     setText(""); setBusy(true);
     setMsgs((m) => [...m, { id: seq.current++, from: "me", text: q }]);
     try {
-      const r = await api<{ reply: string; products: Card[] }>("/chat", { body: { message: q } });
-      setMsgs((m) => [...m, { id: seq.current++, from: "bot", text: r.reply, products: r.products }]);
-    } catch {
-      setMsgs((m) => [...m, { id: seq.current++, from: "bot", text: "Sorry, I could not answer just now. Please try again in a moment." }]);
+      const r = await api<{ reply: string; products: Card[]; links?: { label: string; href: string }[]; remaining?: { hour: number; day: number } }>("/chat", { token, body: { message: q, sid: sessionId() } });
+      setMsgs((m) => [...m, { id: seq.current++, from: "bot", text: r.reply, products: r.products, links: r.links }]);
+      if (r.remaining) setLeft(r.remaining);
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      const expired = status === 401;
+      if (status === 429) { setLeft({ hour: 0, day: 0 }); setMsgs((m) => [...m, { id: seq.current++, from: "bot", text: (e as Error).message }]); return; }
+      setMsgs((m) => [...m, { id: seq.current++, from: "bot", text: expired ? "Your session has expired. Please sign in again to continue chatting." : "Sorry, I could not answer just now. Please try again in a moment." }]);
+      if (expired) dispatch(openAuth());
     } finally { setBusy(false); }
-  }, [busy]);
+  }, [busy, token, dispatch]);
 
   const reset = () => { setMsgs([WELCOME]); setText(""); input.current?.focus(); };
   const fresh = msgs.length === 1;
@@ -90,7 +103,7 @@ export default function ChatWidget() {
             <span className="relative"><AssistantAvatar size={42} /><span aria-hidden="true" className="absolute bottom-0 right-0 size-3 rounded-full border-2 border-green-deep bg-emerald-400" /></span>
             <div className="relative min-w-0 flex-1">
               <p className="font-serif text-xl leading-tight">Gopal Assistant</p>
-              <p className="text-[11px] text-cream/70">Online · replies instantly</p>
+              <p className="text-[11px] text-cream/70">{token ? "Online · replies instantly" : "Sign in to chat"}</p>
             </div>
             {!fresh && <button type="button" onClick={reset} aria-label="Start a new chat" title="New chat" className="relative grid size-8 place-items-center rounded-full text-cream/80 transition-colors hover:bg-white/10 hover:text-white"><RefreshIcon /></button>}
             <button type="button" onClick={() => setOpen(false)} aria-label="Minimise" className="relative grid size-8 place-items-center rounded-full text-cream/80 transition-colors hover:bg-white/10 hover:text-white"><MinimizeIcon /></button>
@@ -103,9 +116,12 @@ export default function ChatWidget() {
                 {m.from === "bot" && <AssistantAvatar size={28} className="mt-0.5 shrink-0" />}
                 <div className={`max-w-[82%] ${m.from === "me" ? "" : "space-y-2"}`}>
                   <p className={`whitespace-pre-line px-4 py-2.5 leading-relaxed ${m.from === "me" ? "rounded-2xl rounded-br-md bg-green text-cream" : "rounded-2xl rounded-tl-md border border-line bg-white text-green-deep shadow-sm"}`}>{m.text}</p>
+                  {m.links?.map((l) => (
+                    <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="inline-flex w-fit items-center gap-1.5 rounded-full border border-green bg-green px-3.5 py-2 text-xs text-cream transition-all duration-300 hover:-translate-y-0.5 hover:border-gold hover:bg-gold">{l.label} →</Link>
+                  ))}
                   {m.products?.map((p) => (
                     <Link key={p.slug} href={`/products/${p.slug}`} onClick={() => setOpen(false)} className="group flex items-center gap-3 rounded-2xl border border-line bg-white p-2 pr-3 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-gold hover:shadow-md">
-                      <span className="size-14 shrink-0 overflow-hidden rounded-xl bg-surface">{p.image && <img src={imgUrl(p.image)} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-110" />}</span>
+                      <span className="size-14 shrink-0 overflow-hidden rounded-xl bg-surface">{p.image && <SmartImg src={imgUrl(p.image)} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-110" />}</span>
                       <span className="min-w-0 flex-1"><span className="block truncate font-serif text-base leading-tight">{p.name}</span><span className="text-xs text-muted">{p.category ? `${p.category} · ` : ""}from {rupees(p.price)}</span></span>
                       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-green transition-colors group-hover:bg-green group-hover:text-cream"><ArrowIcon /></span>
                     </Link>
@@ -113,6 +129,15 @@ export default function ChatWidget() {
                 </div>
               </div>
             ))}
+
+            {!token && (
+              <div className="chat-msg flex gap-2">
+                <AssistantAvatar size={28} className="mt-0.5 shrink-0" />
+                <p className="max-w-[82%] rounded-2xl rounded-tl-md border border-gold bg-white px-4 py-2.5 leading-relaxed text-green-deep shadow-sm">
+                  To chat with me, please <button type="button" onClick={() => dispatch(openAuth())} className="font-semibold text-gold underline underline-offset-4">sign in here</button>. It takes less than a minute.
+                </p>
+              </div>
+            )}
 
             {fresh && (
               <div className="chat-msg space-y-2 pl-9">
@@ -136,13 +161,21 @@ export default function ChatWidget() {
           </div>
 
           {/* Composer */}
+          {!token ? (
+            <div className="border-t border-line bg-white/70 p-4 text-center backdrop-blur">
+              <p className="text-sm text-green-deep">Please sign in to chat with our assistant.</p>
+              <button type="button" onClick={() => dispatch(openAuth())} className="btn-primary mt-3 w-full justify-center">Sign in to start chatting</button>
+              <p className="mt-2 text-[10px] text-muted">Quick sign-in with your phone number</p>
+            </div>
+          ) : (
           <form onSubmit={(e) => { e.preventDefault(); ask(text); }} className="border-t border-line bg-white/70 p-3 backdrop-blur">
             <div className="flex items-center gap-2 rounded-full border border-line bg-white py-1 pl-4 pr-1 transition-colors focus-within:border-gold">
-              <input ref={input} value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Ask about a product…" aria-label="Message" className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-muted/70" />
+              <input ref={input} value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Ask about products, orders or appointments…" aria-label="Message" className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-muted/70" />
               <button aria-label="Send" disabled={busy || !text.trim()} className="grid size-9 place-items-center rounded-full bg-green text-cream transition-all duration-300 hover:bg-gold enabled:active:scale-90 disabled:opacity-40"><SendIcon /></button>
             </div>
-            <p className="mt-2 text-center text-[10px] text-muted">Product guidance only · not a substitute for medical advice</p>
+            <p className="mt-2 text-center text-[10px] text-muted">{left && left.day < 999 && left.hour < 999 ? `${Math.min(left.hour, left.day)} message${Math.min(left.hour, left.day) === 1 ? "" : "s"} left for now · ` : ""}Shop and clinic help only · not a substitute for medical advice</p>
           </form>
+          )}
         </div>
       )}
     </>

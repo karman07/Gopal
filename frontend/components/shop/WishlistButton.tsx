@@ -1,4 +1,5 @@
 "use client";
+import { track } from "@/lib/track";
 
 import Icon from "@/components/Icon";
 import { api } from "@/lib/client";
@@ -20,6 +21,7 @@ export default function WishlistButton({ productId, className = "" }: { productI
         dispatch(toggleLocal(productId));
         try {
           await api(`/me/wishlist/${productId}`, { method: "POST", token });
+          if (!on) track({ type: "event", name: "wishlist_add" });
         } catch {
           dispatch(toggleLocal(productId)); // roll back
         }

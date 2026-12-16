@@ -1,18 +1,21 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { track } from "@/lib/track";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import type { Doctor } from "@/lib/types";
 import { useAppSelector } from "@/store/hooks";
 
 const field = "w-full rounded-xl border border-line bg-white px-4 py-3 text-sm outline-none transition-colors focus:border-gold";
-const MODES: [string, string][] = [["phone", "Phone call"], ["video", "Video call"], ["whatsapp", "WhatsApp chat"], ["clinic", "Visit clinic"]];
+const MODES: [string, string][] = [["phone", "Phone call"], ["video", "Video call"], ["clinic", "Visit clinic"]];
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Appointment booking: pick a day and a free slot, then share details. */
 export default function BookingForm({ doctors }: { doctors: Doctor[] }) {
   const sp = useSearchParams();
+  const router = useRouter();
   const user = useAppSelector((s) => s.auth.user) as { name?: string; email?: string; phone?: string } | null;
   const token = useAppSelector((s) => s.auth.token);
   const days = useMemo(() => {
@@ -60,6 +63,10 @@ export default function BookingForm({ doctors }: { doctors: Doctor[] }) {
         body: { name: f.name, email: f.email, phone: f.phone, age: f.age ? Number(f.age) : undefined, gender: f.gender || undefined, mode: f.mode, doctor: f.doctor || undefined, concern: f.concern || undefined, notes: f.notes || undefined, date, slot },
       });
       setDone(r);
+      track({ type: "event", name: "appointment_booked" });
+      // take the patient straight to their appointment page, where all updates appear
+      try { sessionStorage.setItem("gopal.lastAppt", JSON.stringify({ ref: r.ref, phone: f.phone })); } catch { /* private mode */ }
+      router.push(`/appointments?ref=${encodeURIComponent(r.ref)}&booked=1`);
     } catch (x) { setErr((x as Error).message); }
     finally { setState("idle"); }
   }
@@ -73,6 +80,7 @@ export default function BookingForm({ doctors }: { doctors: Doctor[] }) {
         <p className="mt-5 text-xs uppercase tracking-[0.2em] text-muted">Your reference</p>
         <p className="font-serif text-3xl tracking-wide text-green">{done.ref}</p>
         <p className="mt-2 text-sm">{new Date(`${done.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })} · {done.slot}</p>
+        <Link href={`/appointments?ref=${done.ref}`} className="btn-primary mt-6 mr-3 inline-flex">Track appointment</Link>
         <button type="button" className="btn-secondary mt-6" onClick={() => { setDone(null); setSlot(""); setF((s) => ({ ...s, notes: "", concern: "" })); }}>Book another</button>
       </div>
     );

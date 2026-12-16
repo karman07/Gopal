@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { FRONTEND_URL, NAV_GROUPS } from "@/app/constants";
 import { useAuth } from "./AuthProvider";
+import AdminAssistant from "@/components/AdminAssistant";
 import Icon from "./Icon";
 
 function Breadcrumbs({ path }: { path: string }) {
@@ -36,7 +37,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!token) return;
     let live = true;
-    const tick = () => api("/admin/appointments/summary", { token }).then((r) => live && setNewAppts(r.new ?? 0)).catch(() => undefined);
+    const tick = () => api("/admin/appointments/summary", { token }).then((r) => live && setNewAppts((r.new ?? 0) + (r.requests ?? 0))).catch(() => undefined);
     tick();
     const t = setInterval(tick, 30000);
     return () => { live = false; clearInterval(t); };
@@ -107,6 +108,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           </a>
         </header>
         <main className="mx-auto max-w-[1400px] p-4 md:p-8">{children}</main>
+        <AdminAssistant />
       </div>
       {open && (
         <div className="fixed inset-0 z-40 md:hidden">
