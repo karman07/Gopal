@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import Icon from "./Icon";
+import Icon, { type IconName } from "./Icon";
 
 export function PageHeader({ title, description, children }: { title: string; label?: string; description?: string; children?: ReactNode }) {
   return (
@@ -37,9 +37,23 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
   );
 }
 
-export function Badge({ children, tone = "green" }: { children: ReactNode; tone?: "green" | "gold" | "red" | "muted" }) {
-  const t = { green: "bg-green text-gold", gold: "bg-gold/20 text-green", red: "bg-logo-red/10 text-logo-red", muted: "bg-surface-2 text-muted" }[tone];
-  return <span className={`inline-block rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.15em] ${t}`}>{children}</span>;
+/** Icon for each status word, so a badge can be read at a glance. */
+const BADGE_ICON: Record<string, IconName> = {
+  paid: "checkCircle", unpaid: "wallet", placed: "orders", "pending payment": "clock", pending: "clock", packed: "products", shipped: "truck", delivered: "home",
+  cancelled: "xCircle", refunded: "undo", new: "sparkles", confirmed: "checkCircle", completed: "checkCircle", approved: "checkCircle", replied: "checkCircle", verified: "checkCircle",
+  active: "checkCircle", live: "eye", visible: "eye", hidden: "eyeOff", draft: "pencil", off: "power", low: "alert", "not verified": "alert", archived: "archive", closed: "archive",
+};
+
+export function Badge({ children, tone = "green", icon }: { children: ReactNode; tone?: "green" | "gold" | "red" | "muted"; icon?: IconName | null }) {
+  const t = { green: "bg-green/10 text-green", gold: "bg-gold/20 text-[#7a5f22]", red: "bg-logo-red/10 text-logo-red", muted: "bg-surface-2 text-muted" }[tone];
+  const key = typeof children === "string" ? children.replace(/_/g, " ").trim().toLowerCase() : "";
+  const name = icon === null ? null : icon ?? BADGE_ICON[key] ?? "dot";
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-1 pl-2 pr-3 text-[10px] font-semibold uppercase tracking-[0.12em] ${t}`}>
+      {name && <Icon name={name} size={13} strokeWidth={2} aria-hidden />}
+      {children}
+    </span>
+  );
 }
 
 export function Table({ head, children, empty }: { head: string[]; children: ReactNode; empty?: boolean }) {
