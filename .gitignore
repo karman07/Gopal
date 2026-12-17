@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+node_modules
+.next
+
+# secrets and local files
+*firebase-adminsdk*.json
+*.pem
+.vercel
+.DS_Store
+uploads
+dist
+*.tsbuildinfo

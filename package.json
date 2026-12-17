@@ -1,0 +1,9 @@
+{
+  "name": "gopal",
+  "private": true,
+  "scripts": {
+    "dev:frontend": "pnpm --filter frontend dev",
+    "dev:admin": "pnpm --filter admin dev",
+    "dev:backend": "pnpm --filter backend start:dev"
+  }
+}
